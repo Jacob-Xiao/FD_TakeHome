@@ -319,13 +319,13 @@ python -m safco_agent crawl --config config/crawl.yaml --llm
 
 ## 8. v1.12 修复计划：交付一致性与字段状态（2026-11-29；WP-01–WP-05/WP-07 已实施，WP-06 运行 deferred）
 
-> **状态（2026-11-29 更新）：已按用户指示实施 WP-01 → WP-05 与 WP-07。** 新增 `tests/test_v112.py` 与 `tests/test_docs_consistency.py`，全量 `pytest` 为 `133 passed, 1 skipped`、Ruff `E4,E7,E9,F` 全绿。`47d3c9` 的 CSV/报告/快照保持只读；`data/output/` 现仅保留当前 run 产物、`manifest_index.json` 与 `archive/` 下的历史 manifest。**WP-06 的 v1.12 `--enrich-all` 新 run 未执行，记为 deferred**；未执行项不得计入已通过证据。任何修复都不得删除或放宽现有测试。
+> **状态（2026-11-29 更新）：已按用户指示实施 WP-01 → WP-05 与 WP-07。** 新增 `tests/test_v112.py` 与 `tests/test_docs_consistency.py`，全量 `pytest` 为 `139 passed, 1 skipped`、Ruff `E4,E7,E9,F` 全绿。`47d3c9` 的 CSV/报告/快照保持只读；`data/output/` 现仅保留当前 run 产物、`manifest_index.json` 与 `archive/` 下的历史 manifest。**WP-06 的 v1.12 `--enrich-all` 新 run 未执行，记为 deferred**；未执行项不得计入已通过证据。任何修复都不得删除或放宽现有测试。
 
 ### 8.1 触发证据
 
-只读复核当前 `data/output/`（run `20261128T154736Z-47d3c9`，148 产品 / 810 变体）与全部功能代码/测试后，确认 14 项问题。历史运行 `20261128T120928Z-a03b77` 仅作为历史证据保留，不再作为“当前交付”引用。
+只读复核当时的基线 `data/output/`（run `20261128T154736Z-47d3c9`，148 产品 / 810 变体）与全部功能代码/测试后，确认 14 项问题。历史运行 `20261128T120928Z-a03b77` 仅作为历史证据保留，不再作为“当前交付”引用。
 
-**Run 生命周期：** `47d3c9` 是不可变基线（其快照、CSV、报告、manifest 只读保留）；v1.12 修复后的交付必须使用新 run（记为 `V112_RUN_ID`，实现时生成），不得把旧快照的重导结果冒充新 run。文档在 `V112_RUN_ID` 产物验证前只能把 `47d3c9` 标为“当前基线”，验证后再把当前指针切到 `V112_RUN_ID`。
+**Run 生命周期：** `47d3c9` 是不可变基线（其快照、CSV、报告、manifest 只读保留）；v1.12 修复后的交付必须使用新 run（记为 `20261128T193826Z-dc0c57`，实现时生成），不得把旧快照的重导结果冒充新 run。`20261128T193826Z-dc0c57` 产物已验证，当前指针为 `20261128T193826Z-dc0c57`；`47d3c9` 仅作不可变基线保留在 archive。
 
 | ID | 问题 | 证据 | 严重度 |
 | --- | --- | --- | --- |
@@ -358,7 +358,7 @@ python -m safco_agent crawl --config config/crawl.yaml --llm
 | WP | 优先级 | 覆盖 | 根因与最小修复 | 红测 | 验收 |
 | --- | --- | --- | --- | --- | --- |
 | WP-01 字段状态一致性 | P0 | I-02 | `validator.py` 在 `pack_size` 最终由“全部变体非空且一致”聚合后，未回写 `fields["unit_pack"]`；仅在最终值为空时保持 `missing`，非空时写 `observed` + `source=jsonld_variants`（或 `variant_aggregate`） | 新增 `test_group_pack_state_is_observed_after_variant_aggregation`；新增 `test_report_unit_pack_observed_equals_csv_non_empty` | 当前样本 0 行“值非空但 missing”；报告 observed=114 / missing=34（或按新样本重算），与 CSV 非空数一致 |
-| WP-02 交付证据与复现 | P0 | I-01、I-04、I-10 | `47d3c9` 作为不可变基线；v1.12 修正交付使用新 run（`V112_RUN_ID`）；历史 `a03b77` 标注为历史；README 增加精确复现命令（`crawl --reverse-scan --budget 10800`），config 默认保持不变；测试计数绑定 release 提交与命令，117+1 仅为基线 | `test_docs_reference_current_run_and_actual_test_count`（可用轻量脚本/测试）；`rg` 清单检查 | README/PRD/ADR/plan/runs README 无未标注的 `a03b77`；测试计数与 release 提交实测一致（关系式，不写死 117）；干净环境可复现 |
+| WP-02 交付证据与复现 | P0 | I-01、I-04、I-10 | `47d3c9` 作为不可变基线；v1.12 修正交付使用新 run（`20261128T193826Z-dc0c57`）；历史 `a03b77` 标注为历史；README 增加精确复现命令（`crawl --reverse-scan --budget 10800`），config 默认保持不变；测试计数绑定 release 提交与命令，117+1 仅为基线 | `test_docs_reference_current_run_and_actual_test_count`（可用轻量脚本/测试）；`rg` 清单检查 | README/PRD/ADR/plan/runs README 无未标注的 `a03b77`；测试计数与 release 提交实测一致（关系式，不写死 117）；干净环境可复现 |
 | WP-03 输出目录与报告卫生 | P1 | I-06、I-11 | `data/output/` 增加 `manifest_index.json`（run_id/path/sha256/item_count/generated_at/type）；非当前 run 的 manifest 移入 `data/output/archive/`，不得写入历史 run 目录；`logging.file` 改写相对路径/仅文件名；报告保留 `run_id` 归属 | `test_output_manifest_inventory_is_single_run_or_indexed`；`test_report_has_no_absolute_local_path` | `data/output/` 只含当前 run 或 `manifest_index.json` 索引；索引覆盖全部文件且无未索引产物；报告无绝对/盘符/UNC 路径 |
 | WP-04 反查覆盖语义 | P1 | I-05、I-07、I-08、I-09 | 报告新增 `coverage_basis`、`members_found`、`compliant_reachable`、`published_total`、`scan_yield`；反查无独立公布分母时 `compliant_coverage=null`，只在 listing 模式用命名分母计算，禁止 `members/compliant_total` 自指；合成 listing 计数标 `source=sitemap_scan` 并标 `synthetic=true`；站点计划分别报告 scan/detail 实际次数；复用扫描阶段已抽取的 PDP，I-08 为二选一：重复请求=0，或显式记 deferred 并记录 148 次成本 | `test_reverse_scan_coverage_basis_is_not_self_referential`；`test_reverse_scan_listing_counters_are_labelled`；`test_site_plan_uses_scan_and_detail_counts` | 报告能解释 92/56（Gloves 92 / Sutures 56 成员）；无 `published_total` 时 `compliant_coverage=null` 并给 `scan_yield`，不得声称 published 100%；`pagination_requests=0` 仍成立；3980 sitemap / 3979 judged / 1 undetermined / 4128 detail attempts 与 `request_attempts` 对账；I-08 重复=0 或显式 deferred |
 | WP-05 类目归属导出 | P1 | I-03 | `orchestrator` 在 reverse-scan/listing 两条路径回填目标 `CategoryRef.path`；`export.py` 为 `product_categories.csv` 增加 `source` 列（`listing` / `sitemap_scan`），`category_path` 必须取目标类目路径；无法解析则失败并记录；`page`/`position` 对反查行允许空或标 `synthetic` | `test_product_categories_csv_has_source_and_category_path`；`test_reverse_scan_rows_are_not_plp_evidence` | 当前样本 148/148 `category_path` 非空（目标路径已知）且 `source=sitemap_scan`；README schema 与实际列一致 |
@@ -369,7 +369,7 @@ python -m safco_agent crawl --config config/crawl.yaml --llm
 
 1. **Stage 0（本轮）**：仅评审并批准本计划；不改代码。
 2. **Stage 1（P0）**：WP-01 → WP-02。先红后绿；每完成一个 WP 跑目标测试 + 全量 `pytest` + `ruff`；更新 README/PRD/ADR 的当前 run 与测试数。
-3. **Stage 2（P1）**：WP-03 → WP-04 → WP-05。`47d3c9` 只读保留；WP-03/04/05 的代码变更后用新 run（`V112_RUN_ID`）产出修正交付；若仅能从旧快照重导且无法生成新字段，不得把重导结果标为 v1.12，必须新 run。
+3. **Stage 2（P1）**：WP-03 → WP-04 → WP-05。`47d3c9` 只读保留；WP-03/04/05 的代码变更后用新 run（`20261128T193826Z-dc0c57`）产出修正交付；若仅能从旧快照重导且无法生成新字段，不得把重导结果标为 v1.12，必须新 run。
 4. **Stage 3（P2）**：WP-06 新 `--enrich-all` 运行（不得覆盖 `47d3c9`）；WP-07 文档门禁。
 5. **每个 WP 的验证命令**：目标测试 → `python -m pytest` → `python -m ruff check safco_agent tests --select E4,E7,E9,F` → `git diff --check`；WP-02/WP-07 另跑文档一致性检查（`rg` 或脚本）。
 6. **回退**：代码改动按 WP 独立提交，可单独 revert；文档改动可单独 revert；历史运行快照不删除、不改写。
@@ -377,7 +377,7 @@ python -m safco_agent crawl --config config/crawl.yaml --llm
 ### 8.5 完成定义（DoD）
 
 - I-02 的 35 行矛盾归零；报告字段覆盖与 CSV 非空值一致。
-- 基线 `47d3c9` 与 v1.12 新 run（`V112_RUN_ID`）的指针在 README/PRD/ADR/plan/runs README 一致；历史 ID 只出现在明确的历史段落；`manifest_index.json` 覆盖全部产物且无未索引文件。
+- 基线 `47d3c9` 与 v1.12 新 run（`20261128T193826Z-dc0c57`）的指针在 README/PRD/ADR/plan/runs README 一致；历史 ID 只出现在明确的历史段落；`manifest_index.json` 覆盖全部产物且无未索引文件。
 - `data/output/` 单 run 或带索引；报告无本机绝对路径。
 - 反查覆盖分母有名称、有来源；没有 `published_total` 时不得声称 published 100%。
 - `product_categories.csv` 的 `category_path`/`source` 与 README schema 一致。

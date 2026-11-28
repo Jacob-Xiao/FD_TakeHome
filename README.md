@@ -23,17 +23,23 @@ degradation → checkpoint/resume). No LLM is required for the default flow.
 > The compliant baseline report is preserved in git history (`20261128T040307Z-284238`);
 > `run5_full_enrichment_llm/` mirrors an equivalent 89/553 run.
 >
-> Full-category reverse-scan run (current `data/output/`): `run_id = 20261128T154736Z-47d3c9` — scanned all
+> Full-category reverse-scan run (current `data/output/`): `run_id = 20261128T193826Z-dc0c57` — scanned all
 > **3,980** `products.xml` URLs, judged **3,979** (1 undetermined: `/product/plaque-zapper`
 > 301-redirect-loops), **3,831** non-members, and attributed **148** members
-> (**Gloves 92/92, Sutures 56/56** — the exact published totals) with **810**
-> variants, `compliant_coverage = 1.0`, and `pagination_requests = 0`.
+> (**Gloves 92, Sutures 56** — matching the totals observed on the PLP pages
+> during P0) with **810** variants, `compliant_coverage = null`,
+> `scan_yield = 148/3980 = 0.0372`, and `pagination_requests = 0`. Because a
+> reverse scan has no independent published denominator, the report keeps
+> `published_total = null` and reports member counts plus scan yield instead of a
+> self-referential coverage ratio. This is a fresh v1.12 run (started
+> 2026-11-28T19:38Z, finished 20:45Z), not a re-export of an older snapshot; the
+> pre-v1.12 baseline `47d3c9` remains immutable in the run archive.
 > No additional target member was found among the 3,979 classifiable entries, and
-> the observed counts match the published totals; completeness is therefore
-> corroborated but conditional on `products.xml` being exhaustive. The run status
-> is `partial` because one non-target URL could not be attributed and is reported
-> honestly as `reverse_scan_undetermined` (the reason is attached to both
-> categories since the unknown could belong to either).
+> the observed counts are consistent with the PLP totals; completeness is
+> therefore corroborated but conditional on `products.xml` being exhaustive. The
+> run status is `partial` because one non-target URL could not be attributed and
+> is reported honestly as `reverse_scan_undetermined` (the reason is attached to
+> both categories since the unknown could belong to either).
 >
 > Reproduce this baseline from a clean checkout:
 > `python -m safco_agent crawl --config config/crawl.yaml --reverse-scan --budget 10800`
@@ -309,8 +315,8 @@ operator override (`allow_custom_base_url: true`), not the default official
 configuration. In the final rerun the OpenAI attempt was disabled on HTTP 400 and
 all three adopted tasks were completed by `deepseek-flash`. Evidence:
 `runs/p5_comparison.json`; annotations: `tests/fixtures/pack_annotations.json`.
-The current `data/output/` is the no-key reverse-scan baseline run
-(`20261128T154736Z-47d3c9`); the P5 runs are under `runs/p5_rules/` and
+The current `data/output/` is the no-key reverse-scan run
+(`20261128T193826Z-dc0c57`); the P5 runs are under `runs/p5_rules/` and
 `runs/p5_llm_on/`, and the compliant baseline report is preserved in git history.
 
 ---
@@ -318,7 +324,7 @@ The current `data/output/` is the no-key reverse-scan baseline run
 ## 5. Sample output schema
 
 All files are written to `data/output/` for the **same run**. The committed
-directory is the reverse-scan baseline run `20261128T154736Z-47d3c9`
+directory is the reverse-scan run `20261128T193826Z-dc0c57`
 (148 products / 810 variants):
 
 | File | Contents |
@@ -326,10 +332,14 @@ directory is the reverse-scan baseline run `20261128T154736Z-47d3c9`
 | `products.csv` | One row per canonical product. 21 columns. |
 | `variants.csv` | One row per `(product_id, variant_sku)`. |
 | `product_categories.csv` | `product_id` ↔ target category, with `category_path` and `source` (`listing` / `sitemap_scan`); PLP page/position only for listing rows. |
-| `run_report.json` | Coverage (`coverage_basis`, `members_found`, `compliant_reachable`, `published_total`, `scan_yield`, `compliant_coverage`, `pagination_disallowed`), field quality (`specifications_null_rate`, product `fields` + `variant_fields`), HTTP/retry, circuit, degradation, robots, backfill, compliance, full-site plan (estimate + actual), logging, limitations. |
+| `run_report.json` | Report schema version (`report_version`), coverage (`coverage_basis`, `members_found`, `compliant_reachable`, `published_total`, `scan_yield`, `compliant_coverage`, `pagination_disallowed`), field quality (`specifications_null_rate`, product `fields` + `variant_fields`), HTTP/retry, circuit, degradation, robots, backfill, compliance, full-site plan (estimate + actual), logging, limitations. |
 | `site_plan.json` | Full-site task counts, timing/cost estimate, assumptions. |
 | `site_plan_discovery.json` | Discovery-only plan produced by `safco-agent plan` (all 173 category URLs + estimates). |
 | `manifest_<run_id>_<checkpoint>.json` | Per-item terminal state, reasons, attempts, `target_ref`, scrubbed URL. A unique file is written per checkpoint; the latest path/hash is recorded in SQLite. |
+
+CSV and JSON are the supported output formats; XLSX is not implemented. The PDF
+allows any of CSV/JSON/Excel, so the committed sample satisfies the format
+requirement with CSV + JSON.
 
 ### `products.csv`
 
@@ -520,18 +530,23 @@ pause state, not a downgrade.
 | Sampled browser enrichment | **8.08 s/product** phase elapsed (per-request avg 7.60 s; 4 found, 13 links each) |
 | Listing overview | 7 + 9 first pages (parent + subcategories), no Next |
 
-### Measured basis (reverse-scan baseline `20261128T154736Z-47d3c9`)
+### Measured basis (reverse-scan run `20261128T193826Z-dc0c57`)
 
 | Metric | Value |
 | --- | --- |
 | Sitemap PDP attempts | **3,980** (`attempted`; `judged` 3,979, `undetermined` 1) |
 | Member products / category links | **148 / 148** (Gloves 92, Sutures 56) |
 | Variants | **810** |
-| Detail phase actions | 4,128 (3,980 scan PDPs + 148 member detail actions) |
-| Measured detail latency | **0.917 s/request** |
-| Run duration | **4,189 s (≈69.8 min)** |
+| Detail phase actions | 3,980 scan PDPs (148 member details reused; 0 additional detail actions) |
+| Measured detail latency | **1.011 s/request** |
+| Run duration | **4,028 s (≈67.1 min)** |
 | Browser enrichment (sample mode) | 4 products; 52 relations, 37 with titles (`title_coverage = 0.7115`) |
 | Pagination requests | **0** |
+
+The current reverse-scan `site_plan.json` reports ≈2.02 h with sampled
+enrichment and ≈11.54 h exhaustive under its own assumptions; the default-path
+estimate below is from the base sample and is not mixed with the reverse-scan
+figures.
 
 ### Estimate (same discovery/scheduling path)
 
@@ -688,9 +703,9 @@ python -m safco_agent report --run-id RUN_ID --db data/safco.db
   recomputed with SQL for AC-12. `retention_days` is recorded in the report and
   config; pruning is a deployment job (the prototype does not delete runs).
 - The baseline sample run's auxiliary JSONL is kept at
-  `data/output/logs/20261128T040307Z-284238/logs/crawl.log`; the reverse-scan
-  baseline run's log is `runs/20261128T154736Z-47d3c9/logs/crawl.log`. The
-  database tables remain authoritative.
+  `data/output/logs/20261128T040307Z-284238/logs/crawl.log`; the current
+  reverse-scan run's log is `runs/20261128T193826Z-dc0c57/logs/crawl.log`
+  (local-only). The database tables remain authoritative.
 
 Specs are absent in the server-rendered PDPs (confirmed empty `#product-details`).
 HTML specs are accepted only from genuine key/value tables (`th`/`td` or a
@@ -732,16 +747,20 @@ HTTP responses 200, and `pagination_requests = 0`.
   authoritative; every new checkpoint writes a uniquely named generation, so an
   earlier valid manifest is never overwritten.
 - **Pagination boundary**: P0 proved Next is a navigation to `?page=N`, which
-  robots denies, and no compliant alternative exists. Both target categories are
-  therefore `partial` with `pagination_disallowed`; coverage is limited to 39/92
-  (Gloves) and 50/56 (Sutures), a published-catalog gap of 53 and 6. The
-  `products.xml` + PDP reverse-scan path (≈66 min, 3,980 requests at 1 req/s) is
-  implemented via `crawl --reverse-scan`; it requests no pagination URL and its
-  reconciliation counters are reported, but complete-coverage status additionally
-  requires a finished scan whose members and non-members reconcile with the
-  published totals.
+  robots denies, and no compliant alternative exists. In listing mode both target
+  categories are therefore `partial` with `pagination_disallowed`; coverage is
+  limited to 39/92 (Gloves) and 50/56 (Sutures), a published-catalog gap of 53
+  and 6. The committed reverse-scan sample instead reports
+  `reverse_scan_undetermined` and makes **zero** pagination requests; its
+  pagination handling is only test-covered as a hard block, not exercised as a
+  crawl. The `products.xml` + PDP reverse-scan path (≈70 min, 3,980 requests at
+  1 req/s) is implemented via `crawl --reverse-scan`; it requests no pagination
+  URL and its reconciliation counters are reported, but complete-coverage status
+  additionally requires a finished scan whose members and non-members reconcile
+  with the published totals.
 - **Sampled enrichment result**: all 4 sampled enrichment attempts returned
-  `found` (13 links each, ≈7.6 s average); the remaining 85 are `not_attempted`.
+  `found` (13 links each; 8 browser actions, 4.2 s average) out of 148 products;
+  the remaining 144 are `not_attempted`.
   No server-rendered specifications exist (`specifications_null_rate = 1.0`);
   these are honest terminal states, not fabricated values. The formal delivery
   run uses `--enrich-all`, and the report's `recommendations` block separates
@@ -789,21 +808,28 @@ Live verification: two runs are cited at the top.
   variants, Gloves 39/92 and Sutures 50/56 (`compliant_coverage = 1.0` over the
   reachable set), all 89 items `ok`, 0 blocked/deferred/failed, 0 circuit opens,
   0 degradations, 4 sampled recommendations (`not_attempted` for the rest).
-- Reverse-scan baseline `20261128T154736Z-47d3c9` (current `data/output/`):
+- Reverse-scan run `20261128T193826Z-dc0c57` (current `data/output/`):
   148 products / 810 variants; 3,980 sitemap URLs attempted, 3,979 judged,
   1 undetermined (`/product/plaque-zapper` redirect loop), 3,831 non-members,
-  148 members (Gloves 92/92, Sutures 56/56) and 148 category links; both
-  categories remain `partial` with `reverse_scan_undetermined`, and
-  `pagination_requests = 0`. Inventory is 148/810 `in_stock`; the shared SKU
+  148 members (Gloves 92, Sutures 56) and 148 category links;
+  `compliant_coverage = null`, `scan_yield = 0.0372`; both categories remain
+  `partial` with `reverse_scan_undetermined`, and `pagination_requests = 0`.
+  Run duration 4,028 s; inventory is 148/810 `in_stock`; the shared SKU
   `4180087` is reported as a hint without merging; `field_states_json` has
   exactly 12 keys and no display-entity residue.
 
 **Deferred verification (2026-11-28, updated 2026-11-29):** the committed
-reverse-scan baseline (`47d3c9`) used the default **sample** enrichment mode
+reverse-scan run (`dc0c57`) used the default **sample** enrichment mode
 (4 products attempted, 52 relations, 37 titles), so it does not substantiate
-AC-15/AC-23 full-mode coverage. The v1.12 code now reports
+AC-15/AC-23 full-mode coverage. The v1.12 code reports
 `products_total`/`product_attempt_coverage`, `relations_missing_title` and the
 four-state `field_states` map, and the offline full-mode fixture proves every
 unique PDP is attempted once. A v1.12 `--enrich-all` run on a **new** `run_id`
 and the real `RUN_LLM_LIVE=1` AC-13 comparison remain **deferred**; passing unit
-tests are not claimed as their evidence, and `47d3c9` is never overwritten.
+tests are not claimed as their evidence.
+
+**Current v1.12 evidence:** `dc0c57` is a fresh crawl produced by the v1.12
+exporter (started 2026-11-28T19:38Z, finished 20:45Z), not a re-export of the
+pre-v1.12 `47d3c9` baseline. `47d3c9` remains immutable in the run archive
+(`data/output/archive/`). The JSONL app log for `dc0c57` is local-only; tracked
+evidence is the report, CSVs, and manifest.

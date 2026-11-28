@@ -196,7 +196,7 @@ OpenAI 无凭据时直接启用已配置的 DeepSeek；两家无凭据时继续�
 
 ## ADR-0024 · 双分类正式交付全量尝试推荐与标题
 
-**状态** 已实现 `enrichment.mode=full` / `--enrich-all`（覆盖全部合规唯一 PDP）与标题三级回退（可见文本 → `img alt` → `aria-label`），报告区分商品尝试覆盖与关系级标题覆盖，并有离线夹具。当前 `data/output/` 的反查运行 `20261128T154736Z-47d3c9` 使用默认抽样：4 个商品尝试、52 条关系、37 条非空标题（`title_coverage = 0.7115`）。正式 `--enrich-all` 全量尝试与 ≥95% 标题率仍待新 `run_id` 产物证明。
+**状态** 已实现 `enrichment.mode=full` / `--enrich-all`（覆盖全部合规唯一 PDP）与标题三级回退（可见文本 → `img alt` → `aria-label`），报告区分商品尝试覆盖与关系级标题覆盖，并有离线夹具。当前 `data/output/` 的反查运行 `20261128T193826Z-dc0c57` 使用默认抽样：4 个商品尝试、52 条关系、37 条非空标题（`title_coverage = 0.7115`）。正式 `--enrich-all` 全量尝试与 ≥95% 标题率仍待新 `run_id` 产物证明。
 
 - 正式交付运行显式启用全量模式，覆盖两类合规取得的唯一 PDP；快速复现和全站任务仍可抽样。按 `run5` 约 8.5 秒/PDP 测算，串行扫 89 个约 **12–13 分钟**，单列浏览器耗时。按实际等待和剩余预算提前停止新增任务，保留已采集结果和每项未尝试原因。
 - 优先取同一卡片或链接的可见标题，空时回退同链接 `img alt` 与 `aria-label`。去重按商品和推荐 URL，保留能与链接归属核对的标题。无可信证据时保留 URL 和空标题。`found`、`not_present`、`failed`、`not_attempted` 分别统计，单独报告非空标题率，避免用标题数量替代尝试覆盖。
@@ -204,21 +204,21 @@ OpenAI 无凭据时直接启用已配置的 DeepSeek；两家无凭据时继续�
 
 ## ADR-0025 · 交付证据一致性与字段状态回写（v1.12 计划）
 
-**状态** 代码已实施（2026-11-29）：WP-01–WP-05 与 WP-07 的代码、离线夹具和文档门禁已落地，全量 `pytest`（133 passed, 1 skipped）与 Ruff `E4,E7,E9,F` 通过。WP-06 的 v1.12 `--enrich-all` 新 run 与 AC-13 真实 LLM 对照仍为 **deferred**（未执行，不计入已通过证据）；当前数据指针仍为基线 `20261128T154736Z-47d3c9`，其产物只读保留。需求与验收见 [PRD.md](PRD.md) §8（FR-29–FR-34 / AC-19–AC-24）。
+**状态** 代码已实施（2026-11-29）：WP-01–WP-05 与 WP-07 的代码、离线夹具和文档门禁已落地，全量 `pytest`（139 passed, 1 skipped）与 Ruff `E4,E7,E9,F` 通过。WP-06 的 v1.12 `--enrich-all` 新 run 与 AC-13 真实 LLM 对照仍为 **deferred**（未执行，不计入已通过证据）；当前数据指针为 v1.12 新 run `20261128T193826Z-dc0c57`，`20261128T154736Z-47d3c9` 仅作不可变基线保留在 archive。需求与验收见 [PRD.md](PRD.md) §8（FR-29–FR-34 / AC-19–AC-24）。
 
-**背景** 只读复核当前交付 run `20261128T154736Z-47d3c9`（148 产品 / 810 变体）发现：文档仍引用历史 `a03b77`；35/148 产品 `pack_size` 非空但 `unit_pack` 状态为 `missing`；`product_categories.csv` 的 `category_path` 全空且缺少文档声称的 `source` 列；反查覆盖率以扫描自身成员数为分母；`data/output/` 混放四个 run 的 manifest；报告含本机绝对路径；交付样本 specs 0/148、alternatives 4/148。这些问题不改变请求政策或抽取主链，但会削弱“可验证交付”的结论。
+**背景** 只读复核当时的基线 run `20261128T154736Z-47d3c9`（148 产品 / 810 变体）发现：文档仍引用历史 `a03b77`；35/148 产品 `pack_size` 非空但 `unit_pack` 状态为 `missing`；`product_categories.csv` 的 `category_path` 全空且缺少文档声称的 `source` 列；反查覆盖率以扫描自身成员数为分母；`data/output/` 混放四个 run 的 manifest；报告含本机绝对路径；交付样本 specs 0/148、alternatives 4/148。这些问题不改变请求政策或抽取主链，但会削弱“可验证交付”的结论。
 
 **决策**
 
-1. **基线 + 新 run。** `47d3c9` 是不可变基线；v1.12 修正交付使用新 run（`V112_RUN_ID`，实现时生成）。`a03b77` 及更早 run 只在明确历史段落出现；历史证据不删除、不改写；ADR-0021/0022/0024 中的 `a03b77` 记录保留为历史，当前口径以本 ADR 与 README 顶部为准。
+1. **基线 + 新 run。** `47d3c9` 是不可变基线；v1.12 修正交付使用新 run（`20261128T193826Z-dc0c57`，实现时生成）。`a03b77` 及更早 run 只在明确历史段落出现；历史证据不删除、不改写；ADR-0021/0022/0024 中的 `a03b77` 记录保留为历史，当前口径以本 ADR 与 README 顶部为准。
 2. **字段状态以最终校验结果为准。** `unit_pack` 等字段在 `validate_product` 完成后若由后置聚合/重新解析得到非空值，必须同步写 `observed` 与来源；禁止出现“值非空但状态 missing”。报告字段覆盖从同一 run 快照读取，并与 CSV 非空值一致；新增变体级覆盖统计。
 3. **反查覆盖口径分离。** `members_found`（扫描找到的成员）、`compliant_reachable`（明确的合规可达集合）、`published_total`（站点公布总数，可为 `null`）、`scan_yield` 分列；listing 模式 `compliant_coverage=stored/compliant_reachable`；反查模式没有独立公布分母时 `compliant_coverage=null` 并给 `scan_yield=members_found/sitemap_urls`，禁止 `members/compliant_total` 自指；缺少公布总数时不得声称 published 100%。
 4. **导出契约补齐。** `product_categories.csv` 增加 `category_path` 与 `source`（`listing` / `sitemap_scan`）；反查行的 `page`/`position` 可为空或标 `synthetic`；README schema 与实际列一致。只新增列，不重命名/删除现有列。
 5. **样本目录与路径卫生。** `data/output/` 只放当前 run 或 `manifest_index.json`（run_id/path/sha256/item_count/generated_at/type）；非当前 run 的 manifest 移入 `data/output/archive/`，不得写入历史 run 目录；报告日志路径用相对路径/文件名，不写绝对/盘符/UNC 路径。
 6. **全量富化单独验收。** v1.12 用新 run 对当前 148 个成员 PDP 执行 `--enrich-all`，不覆盖 `47d3c9`；报告 `products_attempted=148/148`、`title_coverage=relations_with_title/relations`（目标 ≥0.95）与 specs/alternatives 四态；LLM 保持可选，不把 P5 历史证据混入当前 run；AC-23 不自动关闭 AC-15。
-7. **文档一致性门禁（已实现）。** 新增 `tests/test_docs_consistency.py` 检查当前 run 指针（基线 `47d3c9` / v1.12 `V112_RUN_ID`）、docs 计数与 release 实测 pytest 计数一致（关系式，不写死 117）、`data/output/` 的 `manifest_index.json` 覆盖全部产物、报告无绝对/盘符/UNC 路径；过期值使门禁失败并指出字段。
+7. **文档一致性门禁（已实现）。** 新增 `tests/test_docs_consistency.py` 检查当前 run 指针（基线 `47d3c9` / v1.12 `20261128T193826Z-dc0c57`）、docs 计数与 release 实测 pytest 计数一致（关系式，不写死 117）、`data/output/` 的 `manifest_index.json` 覆盖全部产物、报告无绝对/盘符/UNC 路径；过期值使门禁失败并指出字段。
 
-**后果** 代码改动限于 `validator.py`、`orchestrator.py`、`export.py`、`navigator.py`、`cli.py`、README/runs README 与测试；`config/crawl.yaml` 默认值保持不变，不需要 SQLite schema migration，不改变公共 CLI 命令与请求/熔断/降级语义；CSV 只做增量列，旧脚本仍可读。代价是报告/README 需要在 `V112_RUN_ID` 下重新生成，且 `--enrich-all` 会增加一次运行时间。
+**后果** 代码改动限于 `validator.py`、`orchestrator.py`、`export.py`、`navigator.py`、`cli.py`、README/runs README 与测试；`config/crawl.yaml` 默认值保持不变，不需要 SQLite schema migration，不改变公共 CLI 命令与请求/熔断/降级语义；CSV 只做增量列，旧脚本仍可读。代价是报告/README 已在 `20261128T193826Z-dc0c57` 下重新生成，且 `--enrich-all` 会增加一次运行时间。
 
 **拒绝的方案** ①只重写样例输出、不修字段状态（掩盖 bug）；②保留自指覆盖率（会误导“已覆盖公布目录”）；③删除 specs/alternatives 字段（不诚实，且题目要求尽可能覆盖）；④全量重构或迁移数据库（超出 24h 原型范围）。
 
