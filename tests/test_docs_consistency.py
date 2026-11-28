@@ -121,9 +121,12 @@ def manifest_index_violations(output_dir: Path) -> list[str]:
         if entry is None:
             violations.append(f"unindexed artifact: {relative}")
             continue
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        raw = path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
         if entry.get("sha256") != digest:
             violations.append(f"sha256 mismatch: {relative}")
+        if b"\r\n" in raw:
+            violations.append(f"CRLF line endings: {relative}")
     for relative in entries:
         if not (output_dir / relative).exists():
             violations.append(f"indexed file missing: {relative}")

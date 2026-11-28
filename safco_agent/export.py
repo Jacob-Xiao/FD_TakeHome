@@ -141,7 +141,7 @@ def write_manifest_index(output_dir: Path, run_id: str, now: datetime | None = N
         "files": files,
     }
     target = output_dir / OUTPUT_INDEX_NAME
-    target.write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8")
+    target.write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
     return target
 
 
@@ -263,11 +263,12 @@ def export_run(storage: Storage, run_id: str, config: CrawlConfig, report: dict)
         category_rows,
     )
     paths["run_report_json"].write_text(
-        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n"
     )
     paths["site_plan_json"].write_text(
         json.dumps(report.get("full_site_plan", {}), ensure_ascii=False, indent=2),
         encoding="utf-8",
+        newline="\n",
     )
     paths["manifest_index_json"] = write_manifest_index(output_dir, run_id)
     return paths

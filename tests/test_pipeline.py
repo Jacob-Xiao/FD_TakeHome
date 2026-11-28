@@ -351,6 +351,9 @@ def test_export_escapes_formula_cells(tmp_path):
         "full_site_plan": {},
     }
     paths = export_run(storage, "run-1", config, report)
+    # JSON exports must use LF on every platform so manifest hashes stay stable.
+    for key in ("run_report_json", "site_plan_json"):
+        assert b"\r\n" not in paths[key].read_bytes()
     rows = list(csv.DictReader(open(paths["products_csv"], encoding="utf-8")))
     assert rows[0]["name"].startswith("'=")
     assert rows[0]["description"].startswith("'@")

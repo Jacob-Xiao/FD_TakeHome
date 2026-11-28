@@ -38,6 +38,25 @@ def _bound_payload(payload: dict | None) -> dict:
     return {"truncated": True, "keys": sorted(str(key) for key in payload)}
 
 
+class _LfRotatingFileHandler(logging.handlers.RotatingFileHandler):
+    """Rotating file handler that always writes LF.
+
+    Python's text-mode file handlers use the platform newline by default, so a
+    Windows run would emit CRLF while a checkout (``.gitattributes`` eol=lf)
+    contains LF. The manifest hashes are byte-level, so the writer must be
+    deterministic across platforms.
+    """
+
+    def _open(self):
+        return self._builtin_open(
+            self.baseFilename,
+            self.mode,
+            encoding=self.encoding,
+            errors=self.errors,
+            newline="\n",
+        )
+
+
 class RunLogger:
     def __init__(self, config: CrawlConfig, run_id: str, clock: Clock | None = None) -> None:
         self.config = config
@@ -61,7 +80,7 @@ class RunLogger:
             try:
                 self.path = config.log_file(run_id)
                 self.path.parent.mkdir(parents=True, exist_ok=True)
-                handler = logging.handlers.RotatingFileHandler(
+                handler = _LfRotatingFileHandler(
                     self.path,
                     maxBytes=max(1, config.logging.max_bytes),
                     backupCount=max(0, config.logging.backup_count),

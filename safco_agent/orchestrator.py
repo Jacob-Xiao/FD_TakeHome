@@ -147,7 +147,11 @@ class Orchestrator:
             output = self.config.output_path()
             output.mkdir(parents=True, exist_ok=True)
             path = output / "site_plan_discovery.json"
-            path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+            path.write_text(
+                json.dumps(plan, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+                newline="\n",
+            )
             self.storage.update_run(self.run_id, status="planned")
             return {"run_id": self.run_id, "site_plan": str(path), "plan": plan}
         finally:
