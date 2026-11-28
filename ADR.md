@@ -164,7 +164,7 @@ OpenAI 无凭据时直接启用已配置的 DeepSeek；两家无凭据时继续�
 
 ## ADR-0021 · 覆盖口径前置，sitemap 反查单独验收
 
-**状态** 默认首屏策略已有样例。`--reverse-scan` 已实现逐 URL 对账（attempted/judged/undetermined/non_members/members/category_links/unscanned）、跨分类关联与提前停止的 `partial` 终态，并有离线夹具。真实运行 `20261128T120928Z-a03b77` 完成 3,980 次尝试、3,979 次判定、1 次未判定（`/product/plaque-zapper` 重定向循环）、3,831 个非成员，归集 148 个成员（Gloves 92/92、Sutures 56/56，与公布总数一致）；因该未判定 URL 两分类保持 `partial`（`reverse_scan_undetermined`），未声称目录完整。
+**状态** 默认首屏策略已有样例。`--reverse-scan` 已实现逐 URL 对账（attempted/judged/undetermined/non_members/members/category_links/unscanned）、跨分类关联与提前停止的 `partial` 终态，并有离线夹具。真实运行 `20261128T120928Z-a03b77` 完成 3,980 次尝试、3,979 次判定、1 次未判定（`/product/plaque-zapper` 重定向循环）、3,831 个非成员，归集 148 个成员（Gloves 92/92、Sutures 56/56，与公布总数一致）；因该未判定 URL 两分类保持 `partial`（`reverse_scan_undetermined`），未声称目录完整。对账不变量为 `sitemap_urls = attempted + unscanned`、`attempted = judged + undetermined`、`judged = members + non_members`；`category_links` 是信息性归属计数，跨分类商品可使它大于 `members`。
 
 - README 开头先说明两个目录差额。已入库的 39/39 和 50/50 是合规可达集合的处理比例；与当次公布 92/56 相比，还差 53/6。Next 的目的 URL 受 robots 规则限制，默认只处理父、子分类首屏，交付 `partial` 及具体原因。
 - `--reverse-scan` 默认关闭，单列 `sitemap_scan` 来源。使用公开 `products.xml` 的 PDP 分类路径按完整分段核对成员，保留各归属证据。3,980 个 URL 在 1 请求/秒下约 66 分钟为请求下限；实际还受重试、页面延迟、成员重取、D3 收尾及导出影响。

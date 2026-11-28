@@ -124,3 +124,17 @@ def test_export_ignores_a_corrupt_shared_report_for_a_legacy_run(tmp_path):
     report = json.loads((config.output_path() / "run_report.json").read_text(encoding="utf-8"))
     assert report["run_id"] == run["run_id"]
     assert report["missing"] == ["run_report_snapshot"]
+
+
+def test_get_report_rejects_a_non_object_snapshot(tmp_path):
+    config = make_config(tmp_path)
+    storage = Storage(config.db_file())
+    try:
+        storage.conn.execute(
+            "INSERT INTO run_reports (run_id, report_json, updated_at) VALUES (?, ?, ?)",
+            ("legacy", "[1, 2]", "2026-11-28T00:00:00+00:00"),
+        )
+        storage.conn.commit()
+        assert storage.get_report("legacy") is None
+    finally:
+        storage.close()

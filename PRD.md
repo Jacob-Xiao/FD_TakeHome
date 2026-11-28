@@ -126,6 +126,8 @@ P0 已有记录，见 [实施计划 §2](plan.md#2-站点证据与开工检查) 
 
 `run5` 保留为真实基线，两个分类的目录覆盖仍为 `partial`。v1.11 的代码与离线夹具已实现：反查逐 URL 对账与提前停止的 `partial` 终态、全量富集模式与标题三级回退、实体单次解码与 12 键契约、`--max-pages` 槽位、两层库存/共享 SKU 提示、按 `run_id` 持久化的报告快照与重导隔离。离线验证为 116 passed + 1 skipped。真实反查已完成：`20261128T120928Z-a03b77` 尝试 3,980 个 sitemap URL，判定 3,979、未判定 1（`/product/plaque-zapper` 重定向循环），非成员 3,831，成员 148（Gloves 92/92、Sutures 56/56），810 个变体，`pagination_requests = 0`；因该不可判定 URL 两分类保持 `partial`（`reverse_scan_undetermined`）。`run5` 固定输入重放与正式 `--enrich-all` 全量富集运行仍待产物证据。Git 已包含 `run5` 和运行索引，本地工具路径已忽略。
 
+**暂缓验收（2026-11-28，提交 a65e13c）**：AC-13 的真实 LLM 对照与 AC-15 的正式 `--enrich-all` 全量运行暂缓，当前 `data/output` 的反查运行使用 `sample` 富集（4 个商品尝试、52 条关系、37 条非空标题）。二者不作为 v1.11 已通过证据；恢复时须以新 `run_id` 重新产出报告、CSV、站点计划、manifest 与脱敏日志。
+
 ### 7.1 补充需求
 
 | ID | 需求 |

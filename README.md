@@ -188,8 +188,12 @@ python -m safco_agent crawl --config config/crawl.yaml \
   category. Stored items carry `source=sitemap_scan`. `run_report.reverse_scan`
   reconciles `sitemap_urls`, `attempted`, `judged`, `undetermined`,
   `non_members`, `members`, `category_links` and `unscanned`; an early stop or
-  unresolved attribution marks the category `partial`. The default (without the
-  flag) remains the compliant first-page enumeration.
+  unresolved attribution marks the category `partial`. Invariants:
+  `sitemap_urls = attempted + unscanned`, `attempted = judged + undetermined`,
+  and `judged = members + non_members`. `category_links` is an informational
+  attribution count and can exceed `members` when one product belongs to both
+  target categories. The default (without the flag) remains the compliant
+  first-page enumeration.
 - `--enrich-all` — attempt browser enrichment for **every compliant unique PDP**
   (`enrichment.mode=full`). The two-category formal delivery run uses this; the
   default sample mode stays bounded. Per-product statuses are `found`,
@@ -721,3 +725,10 @@ Live verification: two runs are cited at the top.
   `pagination_requests = 0`. Inventory is 148/810 `in_stock`; the shared SKU
   `4180087` is reported as a hint without merging; `field_states_json` has
   exactly 12 keys and no display-entity residue.
+
+**Deferred verification (2026-11-28):** the committed reverse-scan run used the
+default **sample** enrichment mode (4 products attempted, 52 relations, 37
+titles). It does not substantiate AC-15 full-mode coverage. The formal
+`--enrich-all` delivery run (`products_attempted` = every eligible unique PDP)
+and the real `RUN_LLM_LIVE=1` AC-13 comparison remain deferred; passing unit
+tests are not claimed as their evidence.

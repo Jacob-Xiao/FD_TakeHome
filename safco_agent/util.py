@@ -40,12 +40,13 @@ PACK_OF_RE = re.compile(
 # "50 pairs/box" keeps the "pairs" measure (FR-08 / AC-03); plain counts such
 # as "300 gloves per box" stay as "300/box" through PACK_ALT_RE.
 PACK_PAIRS_RE = re.compile(
-    rf"(?P<count>\d{{1,6}}(?:,\d{{3}})*)\s+(?P<measure>pairs?)\s*(?:/|per\s+)\s*(?P<unit>{PACK_UNITS})\b",
+    rf"(?<![\d.])(?P<count>\d{{1,6}}(?:,\d{{3}})*)\s+(?P<measure>pairs?)\s*(?:/|per\s+)\s*(?P<unit>{PACK_UNITS})\b",
     re.I,
 )
-# "5-pack" / "25-pack": the OraSoothe rule gap (AC-03).
+# "5-pack" / "25-pack": the OraSoothe rule gap (AC-03). The leading lookbehind
+# prevents matching a suffix of a longer number or a fractional literal.
 PACK_HYPHEN_RE = re.compile(
-    rf"(?P<count>\d{{1,6}}(?:,\d{{3}})*)\s*-\s*(?P<unit>{PACK_UNITS})\b",
+    rf"(?<![\d.])(?P<count>\d{{1,6}}(?:,\d{{3}})*)\s*-\s*(?P<unit>{PACK_UNITS})\b",
     re.I,
 )
 

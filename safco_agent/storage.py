@@ -333,7 +333,11 @@ class Storage:
         row = self.conn.execute(
             "SELECT report_json FROM run_reports WHERE run_id=?", (run_id,)
         ).fetchone()
-        return _json_load(row["report_json"], None) if row else None
+        if not row:
+            return None
+        value = _json_load(row["report_json"], None)
+        # Only a JSON object is a report; a corrupt scalar/list is treated as absent.
+        return value if isinstance(value, dict) else None
 
     def find_latest_run(self) -> dict | None:
         row = self.conn.execute("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1").fetchone()

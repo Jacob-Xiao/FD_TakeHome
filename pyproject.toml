@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.17,<0.18"]
+dev = ["pytest>=8.0", "ruff==0.17.5"]
 
 [project.scripts]
 safco-agent = "safco_agent.cli:main"

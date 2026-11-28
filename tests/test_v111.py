@@ -389,6 +389,8 @@ def test_pack_rules_parse_n_pack_and_pairs_without_group_borrowing(tmp_path):
     assert parse_pack_size("50 pairs per box") == "50 pairs/box"
     assert parse_pack_size("300 gloves per box") == "300/box"
     assert parse_pack_size("3.4 oz") is None
+    assert parse_pack_size("1234567-pack") is None
+    assert parse_pack_size("1.5-pack") is None
 
     page = product_page(
         {

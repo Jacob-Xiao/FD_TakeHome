@@ -197,6 +197,7 @@ def test_reverse_scan_reconciles_every_sitemap_url(tmp_path):
     assert stats["unscanned"] == 0
     assert stats["sitemap_urls"] == stats["attempted"] + stats["unscanned"]
     assert stats["attempted"] == stats["judged"] + stats["undetermined"]
+    assert stats["judged"] == stats["members"] + stats["non_members"]
     orchestrator.storage.close()
 
 
