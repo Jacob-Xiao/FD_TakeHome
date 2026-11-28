@@ -5,3 +5,16 @@ __pycache__/
 venv/
 data/safco.db*
 *.tmp
+.ax-code/
+ax-code.json
+ax-code.json.lock.guard
+runs/run1_api_small/
+runs/run2_playwright_small/
+runs/run3_api_medium/
+runs/run4_full_enrichment/
+runs/run5_full_enrichment_llm_attempt1_missing_deepseek_key/
+runs/run5_full_enrichment_llm_attempt2_redacted_env/
+runs/20261128T055652Z-52e3f8/
+runs/20261128T060012Z-98d23c/
+runs/logs/
+runs/_launch_full_crawl.py

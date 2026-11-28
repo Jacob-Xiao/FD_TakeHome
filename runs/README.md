@@ -1,57 +1,32 @@
-# Live crawl runs
+# Live crawl evidence
 
-Real network crawls executed on 2026-11-28. Each run is isolated in its own
-directory with its own SQLite DB, exported outputs, and captured log.
+This directory contains the current, reviewable crawl evidence. Old v1.5
+experiments, failed/duplicate LLM attempts, the old launcher and tool-local
+state were removed from git during the v1.10 cleanup; they may remain locally
+but are ignored.
 
-| Run | Strategy | Bounds | Status | Products | Variants |
-| --- | --- | --- | --- | ---: | ---: |
-| `run1_api_small` | api | max-pages 1, max-items 12, no enrichment | partial (`page_missing`) | 24 | 111 |
-| `run2_playwright_small` | playwright | max-pages 2, max-items 24, no enrichment | partial (`page_missing`) | 48 | 345 |
-| `run3_api_medium` | api | default caps (full), no enrichment | **completed** | 148 | 810 |
-| `run4_full_enrichment` | auto→playwright | default caps (full), **enrichment on** (2/cat) | **completed** | 148 | 810 |
-| `run5_full_enrichment_llm` | auto→playwright | default caps (full), **enrichment on** (2/cat), **LLM on** | partial (`pagination_disallowed`), compliant coverage 1.0 | 89 | 553 |
+| Evidence | Run ID | Status | Products | Variants | Notes |
+| --- | --- | --- | ---: | ---: | --- |
+| `run5_full_enrichment_llm/` | `20261128T060120Z-8794f3` | partial (`pagination_disallowed`) | 89 | 553 | Official endpoints; enrichment + LLM on; compliant coverage 1.0 |
+| `p5_rules/` | `20261128T044033Z-6cc3a5` | partial (`pagination_disallowed`) | 89 | 553 | Rules-only P5 baseline; `unit_pack` 71/89 |
+| `p5_llm_on/` | `20261128T050225Z-564945` | partial (`pagination_disallowed`) | 89 | 553 | P5 gateway LLM run; `unit_pack` 74/89, +3 products / +21 variants |
+
+`p5_comparison.json` is the machine-readable rules-vs-LLM comparison
+(0 overwrites, 0 mis-fills, 0 cross-SKU; SQLite/CSV match; both 108 site
+`request_attempts`).
 
 Per run directory:
 - `output/` — `products.csv`, `variants.csv`, `product_categories.csv`,
   `run_report.json`, `site_plan.json`, `manifest_<run_id>_<ckpt>.json`
-- `logs/crawl.log` — full stdout+stderr of the crawl, incl. exit code
+- `logs/crawl.log` — captured stdout/stderr (auxiliary, non-authoritative)
 - `safco.db` — that run's SQLite database
 
-Consolidated machine-readable summary: `runs/logs/summary.json`.
+For run5, the authoritative app log and manifest are kept under
+`runs/20261128T060120Z-8794f3/`; `run5_full_enrichment_llm/logs/crawl.log`
+contains only the launcher echo/exit code. The run5 report shows OpenAI
+returned HTTP 429 (`insufficient_quota`) and policy fell back to DeepSeek,
+which completed the 3 packaging adoptions (+3 product fields, +21 variant
+fields). The 64KB app log is the authoritative record.
 
-Notes:
-- run1/run2 are intentionally bounded, so categories are `partial` with reason
-  `page_missing` (last PLP page not reached) — this is honest reporting, not a failure.
-- run3 reached the last page for both categories (Gloves 92 items / 6 Algolia pages,
-  Sutures 56 / 5) and is `completed` with 0 failed/blocked/deferred items.
-- run4 is the full enriched crawl (strategy `auto`→playwright). Browser sampled
-  enrichment attempted 4 products (2/category): 0 recommendations found, 4 `failed`
-  (containers empty after bounded wait), 144 `not_attempted`; server-rendered
-  `specifications` were `not_present` for all 148. Both categories `complete`,
-  148 items `ok`, 0 circuit opens / 0 degradations. Duration ~223 s.
-- **Policy note:** run3/run4 were captured before pagination was hard-blocked.
-  run5 reflects the current compliant-first-pages-only policy: 89 unique products
-  (Gloves 39/92, Sutures 50/56; `compliant_coverage` = 1.0 against the compliant
-  reachable set), 16 listing pages (parent + subcategories; 0 pagination requests).
-- run5 (2026-11-28 06:01–06:05, ~222 s) is the full enriched crawl with the
-  optional LLM packaging fallback on. 112 site requests, 0 retries, 0 failures,
-  0 circuit opens, 0 degradations. Browser enrichment sampled 4 products and
-  found recommendations on all 4 (0 failed); `specifications` remain `not_present`
-  for all 89 — the site exposes no specs container, so enrichment adds
-  recommendations but no specifications.
-- run5 LLM: OpenAI returned HTTP 429 `insufficient_quota` (account has no
-  credits) and fell back per policy; all 3 adopted tasks ran on `deepseek-flash`
-  (+3 product `unit_pack`, +21 variant `pack_size`), with provenance tags
-  (`llm_grounded`, `pack_size_source`, `pack_evidence_sha256`). 86 tasks were
-  `skipped_no_evidence`, 1 `rate_limited`, 0 rejected.
-- Superseded run5 attempts are kept for audit and are **not** part of the table:
-  `run5_full_enrichment_llm_attempt1_missing_deepseek_key` (full rules+enrichment
-  crawl; LLM skipped because the shell lost the DeepSeek key) and
-  `run5_full_enrichment_llm_attempt2_redacted_env` (aborted; command redaction).
-- Run5's authoritative log is `runs/<run_id>/logs/crawl.log` (64 KB app log);
-  `run5_full_enrichment_llm/logs/crawl.log` only holds the launcher echo/exit code.
-- Run5 was launched by `runs/_launch_full_crawl.py`: it reads `OPENAI_API_KEY` /
-  `DEEPSEEK_API_KEY` from `HKCU\Environment` and injects them into the child
-  process environment. This workaround exists because the shell harness rewrites
-  `KEY=...` assignments to a literal `[redacted]`. It prints key lengths only,
-  never values.
+The default `data/output/` sample remains the older rules-only v1.7 run; the
+P5 and v1.10 evidence above is separate and linked from the main README/ADR.
