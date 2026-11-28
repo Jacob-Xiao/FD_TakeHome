@@ -238,7 +238,9 @@ def test_end_to_end_creates_auxiliary_log_and_report_section(tmp_path):
     assert any(entry.get("event") == "detail_terminal" for entry in entries)
     assert all(entry.get("run_id") == result["run_id"] for entry in entries)
     logging_report = result["report"]["logging"]
-    assert logging_report["file"] == str(log_path)
+    # v1.12 path hygiene (FR-30 / AC-20): report paths are project-relative.
+    assert logging_report["file"] == log_path.relative_to(tmp_path).as_posix()
+    assert not __import__("pathlib").Path(logging_report["file"]).is_absolute()
     assert logging_report["file_enabled"] is True
     assert logging_report["retention_days"] == 30
     assert logging_report["max_attempt_rows_per_run"] == 200000

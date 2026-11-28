@@ -1,9 +1,9 @@
 {
-  "run_id": "20261128T120928Z-a03b77",
+  "run_id": "20261128T154736Z-47d3c9",
   "status": "partial",
-  "started_at": "2026-11-28T12:09:28+00:00",
-  "finished_at": "2026-11-28T13:19:07+00:00",
-  "duration_seconds": 4179.236,
+  "started_at": "2026-11-28T15:47:36+00:00",
+  "finished_at": "2026-11-28T16:57:25+00:00",
+  "duration_seconds": 4189.099,
   "strategy": {
     "gloves": "sitemap_scan",
     "sutures-surgical-products": "sitemap_scan"
@@ -249,9 +249,9 @@
     "title_coverage": 0.7115,
     "duration_ms": {
       "count": 8,
-      "min": 32,
-      "max": 11041,
-      "avg": 4136.8
+      "min": 31,
+      "max": 11683,
+      "avg": 4209.5
     }
   },
   "coverage": {
@@ -427,8 +427,8 @@
     "skipped_levels": []
   },
   "robots": {
-    "checks": 4867,
-    "allowed": 4744,
+    "checks": 4864,
+    "allowed": 4741,
     "denied": 123,
     "hosts": {
       "www.safcodental.com": {
@@ -451,11 +451,6 @@
         "reason": "absent_allow_all",
         "rules_loaded": true
       },
-      "js.hsadspixel.net": {
-        "status": 200,
-        "reason": "parsed",
-        "rules_loaded": true
-      },
       "js.hubspot.com": {
         "status": 200,
         "reason": "parsed",
@@ -470,6 +465,11 @@
         "status": 400,
         "reason": "unavailable_fail_closed",
         "rules_loaded": false
+      },
+      "js.hsadspixel.net": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
       },
       "cta-service-cms2.hubspot.com": {
         "status": 200,
@@ -556,11 +556,6 @@
         "reason": "unavailable_fail_closed",
         "rules_loaded": false
       },
-      "googleads.g.doubleclick.net": {
-        "status": 200,
-        "reason": "parsed",
-        "rules_loaded": true
-      },
       "analytics.google.com": {
         "status": 404,
         "reason": "absent_allow_all",
@@ -576,9 +571,19 @@
         "reason": "parsed",
         "rules_loaded": true
       },
+      "googleads.g.doubleclick.net": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
       "www.clarity.ms": {
         "status": 404,
         "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "www.facebook.com": {
+        "status": 200,
+        "reason": "parsed",
         "rules_loaded": true
       },
       "rs.fullstory.com": {
@@ -586,7 +591,7 @@
         "reason": "parsed",
         "rules_loaded": true
       },
-      "www.facebook.com": {
+      "js.hsforms.net": {
         "status": 200,
         "reason": "parsed",
         "rules_loaded": true
@@ -601,19 +606,14 @@
         "reason": "parsed",
         "rules_loaded": true
       },
-      "js.hsforms.net": {
-        "status": 200,
-        "reason": "parsed",
-        "rules_loaded": true
-      },
-      "b.clarity.ms": {
-        "status": 404,
-        "reason": "absent_allow_all",
-        "rules_loaded": true
-      },
       "forms.hsforms.com": {
         "status": 200,
         "reason": "parsed",
+        "rules_loaded": true
+      },
+      "l.clarity.ms": {
+        "status": 404,
+        "reason": "absent_allow_all",
         "rules_loaded": true
       },
       "forms-na1.hsforms.com": {
@@ -630,11 +630,6 @@
         "status": 404,
         "reason": "absent_allow_all",
         "rules_loaded": true
-      },
-      "csp.withgoogle.com": {
-        "status": 404,
-        "reason": "absent_allow_all",
-        "rules_loaded": true
       }
     },
     "denied_examples": [
@@ -645,7 +640,7 @@
         "reason": "robots_deny"
       },
       {
-        "url": "https://js.hs-analytics.net/analytics/1795871700000/21944014.js",
+        "url": "https://js.hs-analytics.net/analytics/1795884600000/21944014.js",
         "host": "js.hs-analytics.net",
         "allowed": false,
         "reason": "unavailable_fail_closed"
@@ -710,14 +705,14 @@
   },
   "full_site_plan": {
     "basis": {
-      "measured_from_run_id": "20261128T120928Z-a03b77",
+      "measured_from_run_id": "20261128T154736Z-47d3c9",
       "categories_discovered": 173,
       "products_in_sitemap": 3980,
       "rate_limit_per_host_per_second": 1.0,
       "listing_policy": "sitemap_pdp_reverse_scan",
       "enrichment_mode": "sample",
-      "measured_detail_seconds": 1.012,
-      "measured_enrichment_seconds": 9.868,
+      "measured_detail_seconds": 1.014,
+      "measured_enrichment_seconds": 9.86,
       "sampled_enrichment_per_category": 2,
       "assumed_cost_usd_per_hour": 0.1
     },
@@ -728,15 +723,15 @@
       "sampled_enrichment_requests": 346,
       "listing_hours": 0.05,
       "detail_hours": 1.12,
-      "enrichment_hours_all_products": 10.91,
-      "total_hours_exhaustive_enrichment": 12.08,
+      "enrichment_hours_all_products": 10.9,
+      "total_hours_exhaustive_enrichment": 12.07,
       "total_hours_exhaustive_range": [
         8.45,
-        15.7
+        15.69
       ],
       "assumed_cost_usd_exhaustive": 1.21,
       "sampled_enrichment_hours": 0.95,
-      "total_hours_sampled_enrichment": 2.11,
+      "total_hours_sampled_enrichment": 2.12,
       "total_hours_sampled_range": [
         1.48,
         2.75
@@ -764,29 +759,29 @@
     },
     "duration_ms": {
       "count": 4139,
-      "min": 22,
-      "max": 11041,
-      "avg": 934.7,
-      "p95": 949
+      "min": 25,
+      "max": 11683,
+      "avg": 922.9,
+      "p95": 951
     },
     "phase_duration_ms": {
       "detail": {
         "count": 4128,
-        "min": 22,
-        "max": 2267,
-        "avg": 928.6
+        "min": 25,
+        "max": 3585,
+        "avg": 916.6
       },
       "discovery": {
         "count": 3,
-        "min": 225,
-        "max": 1017,
-        "avg": 721.3
+        "min": 575,
+        "max": 1043,
+        "avg": 821.3
       },
       "enrichment": {
         "count": 8,
-        "min": 32,
-        "max": 11041,
-        "avg": 4136.8
+        "min": 31,
+        "max": 11683,
+        "avg": 4209.5
       }
     },
     "run_events": 13,
@@ -795,7 +790,7 @@
     },
     "truncated": false,
     "level": "info",
-    "file": "C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD\\runs\\20261128T120928Z-a03b77\\logs\\crawl.log",
+    "file": "C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD\\runs\\20261128T154736Z-47d3c9\\logs\\crawl.log",
     "file_enabled": true,
     "console": false,
     "retention_days": 30,

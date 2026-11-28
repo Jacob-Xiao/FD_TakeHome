@@ -115,11 +115,11 @@ class Navigator:
             category_id = wanted.rsplit("/", 1)[-1]
             if not matched:
                 result.failures.append(f"target_not_in_sitemap:{target.url}")
+            # The sitemap exposes URLs only, not hierarchy. Do not invent a
+            # path here: listing-mode rows keep it empty and the report counts
+            # them as category_path_unresolved (FR-32). A reverse scan replaces
+            # it with the PDP-observed path.
             path = None
-            for known in result.category_urls:
-                if known.rstrip("/") == wanted:
-                    path = None
-                    break
             result.targets.append(
                 CategoryRef(
                     category_id=category_id,

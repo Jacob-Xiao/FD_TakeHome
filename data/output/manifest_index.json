@@ -1,0 +1,106 @@
+{
+  "index_version": 1,
+  "run_id": "20261128T154736Z-47d3c9",
+  "generated_at": "2026-11-28T18:14:00+00:00",
+  "files": [
+    {
+      "path": "archive/manifest_20261128T040307Z-284238_20261128T040614-9c3cf6.json",
+      "run_id": "20261128T040307Z-284238",
+      "type": "manifest",
+      "sha256": "d48f05ef48f42ee0ef16f1f28f88142f060235b89b3f46c697615c8f2d15f19b",
+      "bytes": 31544,
+      "item_count": 89,
+      "generated_at": "2026-11-28T04:06:14+00:00"
+    },
+    {
+      "path": "archive/manifest_20261128T104458Z-a53fc6_20261128T120525-61ab74.json",
+      "run_id": "20261128T104458Z-a53fc6",
+      "type": "manifest",
+      "sha256": "cfdadcd15ceebff66c3e6a58148a358fc10f1df0940fef86097db624f9b04901",
+      "bytes": 52563,
+      "item_count": 148,
+      "generated_at": "2026-11-28T12:05:25+00:00"
+    },
+    {
+      "path": "archive/manifest_20261128T120928Z-a03b77_20261128T131907-0912ba.json",
+      "run_id": "20261128T120928Z-a03b77",
+      "type": "manifest",
+      "sha256": "cc9d0102a00f2edad50c951c286b9229159541256e5cff8094549537e28fa4a3",
+      "bytes": 52563,
+      "item_count": 148,
+      "generated_at": "2026-11-28T13:19:07+00:00"
+    },
+    {
+      "path": "logs/20261128T040307Z-284238/logs/crawl.log",
+      "run_id": null,
+      "type": "log",
+      "sha256": "96e959af08a9bbbbe05dc1ce6b9e5abe213f197ca9a48aa12b8c2aa073c18ee0",
+      "bytes": 63760,
+      "item_count": null,
+      "generated_at": "2026-11-28T04:06:14+00:00"
+    },
+    {
+      "path": "manifest_20261128T154736Z-47d3c9_20261128T165725-76b928.json",
+      "run_id": "20261128T154736Z-47d3c9",
+      "type": "manifest",
+      "sha256": "f6ca4e9e9df1994f2fc9abf1d54fadec5a06d6ca6e71e6bd126a76399aad8ca4",
+      "bytes": 52563,
+      "item_count": 148,
+      "generated_at": "2026-11-28T16:57:25+00:00"
+    },
+    {
+      "path": "product_categories.csv",
+      "run_id": "20261128T154736Z-47d3c9",
+      "type": "csv",
+      "sha256": "52e8dced551ac9778d3e371cebc3215974573974b94d654101e599f9d948b685",
+      "bytes": 16308,
+      "item_count": 148,
+      "generated_at": "2026-11-28T16:57:25+00:00"
+    },
+    {
+      "path": "products.csv",
+      "run_id": "20261128T154736Z-47d3c9",
+      "type": "csv",
+      "sha256": "c416a3678b19a67f21eb1696453ac641b50b82e9b7137fbabe534a16931aa60a",
+      "bytes": 436681,
+      "item_count": 148,
+      "generated_at": "2026-11-28T16:57:25+00:00"
+    },
+    {
+      "path": "run_report.json",
+      "run_id": "20261128T154736Z-47d3c9",
+      "type": "report",
+      "sha256": "0d3fc72ce02681d7b5e8bdfa1d0304ec222198cee127a7fe50449bf19016b372",
+      "bytes": 23144,
+      "item_count": 148,
+      "generated_at": "2026-11-28T16:57:25+00:00"
+    },
+    {
+      "path": "site_plan.json",
+      "run_id": "20261128T154736Z-47d3c9",
+      "type": "site_plan",
+      "sha256": "37a0606f327ca0ef1be9192b8f5fce6991de049012ba14a70d875661072e22ce",
+      "bytes": 1446,
+      "item_count": null,
+      "generated_at": "2026-11-28T16:57:25+00:00"
+    },
+    {
+      "path": "site_plan_discovery.json",
+      "run_id": null,
+      "type": "site_plan",
+      "sha256": "b7ca2aeb5f212e842ebe0aae17c2a9b979bea8e3cc41623893bb3d8ee1f9d435",
+      "bytes": 15344,
+      "item_count": null,
+      "generated_at": "2026-11-28T04:16:08+00:00"
+    },
+    {
+      "path": "variants.csv",
+      "run_id": "20261128T154736Z-47d3c9",
+      "type": "csv",
+      "sha256": "529287f1da01f69e1524c23e5c71ec9d19f7f7914781b52ceb123b8989656d06",
+      "bytes": 193246,
+      "item_count": 810,
+      "generated_at": "2026-11-28T16:57:25+00:00"
+    }
+  ]
+}

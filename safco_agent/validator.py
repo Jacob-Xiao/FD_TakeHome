@@ -133,6 +133,7 @@ def validate_product(raw: RawProduct, category: CategoryRef, now: datetime | Non
     group_sku = normalize_space(str(raw.group_sku or "")) or (variants[0].variant_sku if variants else None)
     variant_pack_values = [v.pack_size for v in variants]
     known_packs = {value for value in variant_pack_values if value}
+    pack_source = "name_text"
     if raw.pack_size:
         pack_size = raw.pack_size
     elif variants and all(variant_pack_values) and len(known_packs) == 1:
@@ -140,6 +141,7 @@ def validate_product(raw: RawProduct, category: CategoryRef, now: datetime | Non
         # (FR-08); a single known variant must never stand in for the group,
         # and differing packs must never be collapsed into one value.
         pack_size = next(iter(known_packs))
+        pack_source = "jsonld_variants"
     else:
         pack_size = parse_pack_size(name, raw.description)
 
@@ -159,9 +161,24 @@ def validate_product(raw: RawProduct, category: CategoryRef, now: datetime | Non
     fields["price"] = fields.get("price") or _observation(
         FieldStatus.OBSERVED if price_min is not None else FieldStatus.MISSING, raw.price_source
     )
-    fields["unit_pack"] = fields.get("unit_pack") or _observation(
-        FieldStatus.OBSERVED if pack_size else FieldStatus.MISSING, "name_text"
-    )
+    # The state must describe the *validated* value (FR-29): a group pack that
+    # only the variant aggregation could establish is an observation, not a
+    # missing field. An existing observed state (e.g. the group name itself)
+    # keeps its original source and timestamp.
+    current_pack = fields.get("unit_pack")
+    if pack_size:
+        if current_pack is None or current_pack.status not in (
+            FieldStatus.OBSERVED,
+            FieldStatus.INHERITED,
+        ):
+            fields["unit_pack"] = _observation(FieldStatus.OBSERVED, pack_source)
+    elif current_pack is None or current_pack.status in (
+        FieldStatus.OBSERVED,
+        FieldStatus.INHERITED,
+    ):
+        fields["unit_pack"] = _observation(
+            FieldStatus.MISSING, current_pack.source if current_pack else "name_text"
+        )
     variant_availability = any(v.availability != "unknown" for v in variants)
     fields["availability"] = fields.get("availability") or _observation(
         FieldStatus.OBSERVED

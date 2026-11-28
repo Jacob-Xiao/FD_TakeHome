@@ -674,6 +674,7 @@ class Storage:
         position: int | None,
         replace_variants: bool = True,
         extra_reasons: list[str] | None = None,
+        category_source: str | None = None,
     ) -> None:
         now_iso = iso(product.scraped_at)
         data = self._product_snapshot(product)
@@ -683,6 +684,7 @@ class Storage:
             "name": category.name,
             "url": category.url,
             "path": category.path,
+            "source": category_source or "listing",
             "page": page,
             "position": position,
         }
@@ -1151,17 +1153,32 @@ class Storage:
                 (run_id,),
             ).fetchall()
         }
+        phases_non_backoff = {
+            row["phase"]: row["n"]
+            for row in self.conn.execute(
+                "SELECT phase, COUNT(*) n FROM request_attempts WHERE run_id=? "
+                "AND outcome<>'backoff' GROUP BY phase",
+                (run_id,),
+            ).fetchall()
+        }
         total_rows = self.conn.execute(
             "SELECT COUNT(*) n FROM request_attempts WHERE run_id=?", (run_id,)
+        ).fetchone()["n"]
+        scan_attempts = self.conn.execute(
+            "SELECT COUNT(*) n FROM request_attempts WHERE run_id=? "
+            "AND category_id='reverse_scan' AND outcome<>'backoff'",
+            (run_id,),
         ).fetchone()["n"]
         return {
             "source": "request_attempts",
             "rows": total_rows,
             "attempts": attempts,
             "retries": retries,
+            "scan_attempts": scan_attempts,
             "outcomes": outcomes,
             "http_status": statuses,
             "phases": phases,
+            "phases_non_backoff": phases_non_backoff,
         }
 
     def logging_stats(self, run_id: str) -> dict:
