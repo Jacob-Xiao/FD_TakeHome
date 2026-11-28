@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from safco_agent.config import CrawlConfig
 from safco_agent.models import CategoryRef, ItemStatus
 from safco_agent.orchestrator import Orchestrator
 from safco_agent.storage import Storage

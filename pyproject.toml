@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "ruff==0.17.5"]
 
 [project.scripts]
 safco-agent = "safco_agent.cli:main"
@@ -28,3 +28,12 @@ include = ["safco_agent*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+# Reproducible lint baseline (FR-28 / AC-18): ruff 0.17.x, unchanged pytest.
+# The reported command is:
+#   python -m ruff check safco_agent tests --select E4,E7,E9,F
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

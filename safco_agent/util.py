@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import math
-import random
 import re
 import time
 from dataclasses import dataclass
@@ -37,6 +35,18 @@ PACK_ALT_RE = re.compile(
 )
 PACK_OF_RE = re.compile(
     rf"(?P<unit>{PACK_UNITS})\s+of\s+(?P<count>\d{{1,6}}(?:,\d{{3}})*)\b",
+    re.I,
+)
+# "50 pairs/box" keeps the "pairs" measure (FR-08 / AC-03); plain counts such
+# as "300 gloves per box" stay as "300/box" through PACK_ALT_RE.
+PACK_PAIRS_RE = re.compile(
+    rf"(?<![\d.])(?P<count>\d{{1,6}}(?:,\d{{3}})*)\s+(?P<measure>pairs?)\s*(?:/|per\s+)\s*(?P<unit>{PACK_UNITS})\b",
+    re.I,
+)
+# "5-pack" / "25-pack": the OraSoothe rule gap (AC-03). The leading lookbehind
+# prevents matching a suffix of a longer number or a fractional literal.
+PACK_HYPHEN_RE = re.compile(
+    rf"(?<![\d.])(?P<count>\d{{1,6}}(?:,\d{{3}})*)\s*-\s*(?P<unit>{PACK_UNITS})\b",
     re.I,
 )
 
@@ -195,7 +205,12 @@ def parse_pack_size(*texts: str | None) -> str | None:
     for text in texts:
         if not text:
             continue
-        for pattern in (PACK_RE, PACK_ALT_RE, PACK_OF_RE):
+        pairs = PACK_PAIRS_RE.search(text)
+        if pairs:
+            count = pairs.group("count").replace(",", "")
+            unit = PACK_UNIT_ALIASES.get(pairs.group("unit").lower(), pairs.group("unit").lower())
+            return f"{count} {pairs.group('measure').lower()}/{unit}"
+        for pattern in (PACK_RE, PACK_ALT_RE, PACK_OF_RE, PACK_HYPHEN_RE):
             match = pattern.search(text)
             if match:
                 count = match.group("count").replace(",", "")

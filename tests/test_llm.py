@@ -98,7 +98,9 @@ def test_pure_rule_aliases_and_case_of_are_not_llm_cases():
     assert parse_pack_size("50/cs") == "50/case"
     assert parse_pack_size("case of 24") == "24/case"
     assert parse_pack_size("sleeve of 16") == "16/sleeve"
-    assert parse_pack_size("50 pairs/box") is None
+    assert parse_pack_size("50 pairs/box") == "50 pairs/box"
+    assert parse_pack_size("5-pack") == "5/pack"
+    assert parse_pack_size("25-pack") == "25/pack"
 
 
 def test_candidates_keep_item_before_slash_and_skip_outer_case():

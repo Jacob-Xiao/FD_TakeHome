@@ -3,10 +3,8 @@ from __future__ import annotations
 from datetime import timedelta
 
 import httpx
-import pytest
 
 from safco_agent.circuit import CircuitRegistry
-from safco_agent.config import HttpSettings
 from safco_agent.fetch import MAX_REDIRECTS, FetchClient, RobotsCacheEntry, RobotsGate
 from safco_agent.storage import Storage
 from safco_agent.util import FakeClock, RobotsRules, iso

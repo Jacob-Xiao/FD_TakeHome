@@ -3,30 +3,31 @@
 from __future__ import annotations
 
 import json
-import math
 import secrets
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 import httpx
 
 from .circuit import CircuitRegistry
-from .config import CrawlConfig, load_config
+from .config import CrawlConfig
 from .degradation import DegradationReducer
 from .export import export_run
-from .extract import classify, extract_product
+from .extract import FIELD_CONTRACT, classify, extract_product
 from .fetch import FetchClient, RobotsGate
 from .models import (
     AlternativeEntry,
+    CardObservation,
+    CategoryEnumeration,
     CategoryRef,
     CategoryStatus,
     DegradationLevel,
     FieldObservation,
     FieldStatus,
     ItemStatus,
+    PageObservation,
     PageType,
     ProductRef,
     SpecEntry,
@@ -39,30 +40,17 @@ from .storage import Storage
 from .util import (
     Clock,
     canonicalize_product_url,
+    compact_json,
     item_id_for,
     iso,
     parse_iso,
-    product_id_for,
     scrub_url,
     target_ref_for,
     utcnow,
 )
 from .validator import ValidationError, product_from_listing, validate_product
 
-FIELD_NAMES = [
-    "product_name",
-    "brand",
-    "sku",
-    "category_hierarchy",
-    "product_url",
-    "price",
-    "unit_pack",
-    "availability",
-    "description",
-    "specifications",
-    "images",
-    "alternatives",
-]
+FIELD_NAMES = list(FIELD_CONTRACT)
 
 
 @dataclass
@@ -96,6 +84,7 @@ class Orchestrator:
         self.detail_started_mono: float | None = None
         self.detail_elapsed: float = 0.0
         self.enrichment_elapsed: float = 0.0
+        self.reverse_scan_stats: dict | None = None
         self.discovery_result: Discovery | None = None
         self.strategies: dict[str, str] = {}
         self.scopes_closed: list[tuple[str, str]] = []
@@ -212,6 +201,8 @@ class Orchestrator:
             self.navigator_client = Navigator(
                 self.config, self.clock, self.fetcher_client, self.storage, self.run_id
             )
+        if hasattr(self.navigator_client, "deadline_mono"):
+            self.navigator_client.deadline_mono = self.deadline_mono
 
         meta = {
             row["key"]: json.loads(row["value"])
@@ -274,7 +265,7 @@ class Orchestrator:
                 self.storage.upsert_category(category, self.clock.now())
                 self.storage.start_run_category(self.run_id, category, self.config.strategy)
 
-            enumerations = self.navigator_client.enumerate(targets)
+            enumerations = self._enumerate(targets, discovery)
             refs = self._ingest_enumerations(targets, enumerations)
             if not resume:
                 self._consume_pending_backfill(targets)
@@ -289,6 +280,9 @@ class Orchestrator:
             status = self._run_status(targets)
             report = self._build_report(targets, enumerations, discovery, status)
             outputs = self._finalize(report, status)
+            # Persist the authoritative per-run report snapshot (AC-04);
+            # re-export selects it by run_id instead of the shared directory.
+            self.storage.save_report(self.run_id, report, self.clock.now())
             if self.run_logger:
                 self.run_logger.event(
                     "run_end",
@@ -343,6 +337,195 @@ class Orchestrator:
             )
         return discovery
 
+    def _enumerate(self, targets: list[CategoryRef], discovery: Discovery) -> dict:
+        """Produce per-category enumerations.
+
+        Default: compliant first-page listing enumeration (pagination disabled).
+        ``reverse_scan``: sitemap-driven PDP category reverse scan for complete
+        category coverage without touching robots-disallowed pagination URLs.
+        """
+        if self.config.reverse_scan.enabled:
+            return self._reverse_enumerations(targets, discovery)
+        return self.navigator_client.enumerate(targets)
+
+    @staticmethod
+    def _normalize_segment(value: str | None) -> str:
+        return " ".join((value or "").casefold().split())
+
+    def _match_targets(self, category_path: str | None, targets: list[CategoryRef]) -> list[CategoryRef]:
+        """Return target categories whose name equals a segment of ``category_path``.
+
+        PDP JSON-LD ``category`` is a clean hierarchy such as
+        ``Dental Supplies > Dental Exam Gloves > Nitrile gloves`` or
+        ``Dental Supplies > Sutures & surgical products > Sutures``. Matching a
+        full, case-insensitive path segment (not a substring) avoids false hits
+        such as ``Surgical & Extraction Instruments``.
+        """
+        if not category_path:
+            return []
+        segments = {self._normalize_segment(part) for part in category_path.split(">")}
+        return [target for target in targets if self._normalize_segment(target.name) in segments]
+
+    def _reverse_enumerations(
+        self, targets: list[CategoryRef], discovery: Discovery
+    ) -> dict[str, CategoryEnumeration]:
+        """Scan ``products.xml`` PDPs and attribute products to target categories.
+
+        Every product URL is fetched once through the normal ``FetchClient`` path
+        so robots, rate limit, retry and circuit policy all apply. A PDP is
+        attributed to a target category when the product's own category path
+        names that category. Non-member products are fetched but not stored.
+        """
+        cards_by_category: dict[str, list[CardObservation]] = {
+            target.category_id: [] for target in targets
+        }
+        seen_by_category: dict[str, set[str]] = {target.category_id: set() for target in targets}
+        # Each sitemap URL is fetched exactly once; preserve the first occurrence.
+        product_urls = list(dict.fromkeys(discovery.product_urls))
+        members: set[str] = set()
+        stats = {
+            "sitemap_urls": len(product_urls),
+            "attempted": 0,  # operations started (ADR-0021 semantics)
+            "judged": 0,  # fetched, classified and extracted
+            "undetermined": 0,  # fetch/classify/extract failures
+            "non_members": 0,  # judged PDPs outside both target categories
+            "members": 0,  # unique member products
+            "category_links": 0,  # product-to-category attributions
+            "unscanned": 0,  # sitemap URLs never attempted
+            "stopped_early": False,
+        }
+        # Measure scan + detail together so the report's detail latency stays
+        # a true per-PDP average.
+        if self.detail_started_mono is None:
+            self.detail_started_mono = time.monotonic()
+        budget = max(1.0, self.config.run.run_budget_seconds)
+        for url in product_urls:
+            if self._deadline_exhausted():
+                stats["stopped_early"] = True
+                break
+            remaining = (self.deadline_mono - self.clock.monotonic()) / budget
+            if remaining < self.config.degradation.d3_remaining_budget_ratio:
+                stats["stopped_early"] = True
+                break
+            stats["attempted"] += 1
+            result = self.fetcher_client.fetch("detail", url, "reverse_scan")
+            if result.outcome == "circuit_open":
+                stats["undetermined"] += 1
+                stats["stopped_early"] = True
+                break
+            if result.outcome != "success" or not result.text:
+                stats["undetermined"] += 1
+                continue
+            if classify(result.status_code or 200, result.text, result.final_url) != PageType.DETAIL:
+                stats["undetermined"] += 1
+                continue
+            try:
+                raw = extract_product(result.text or "", url)
+            except Exception as exc:  # extraction must not abort the scan
+                stats["undetermined"] += 1
+                self.storage.add_event(
+                    self.run_id,
+                    "phase",
+                    status="reverse_scan_extract_failed",
+                    reason=f"{type(exc).__name__}",
+                    url_scrubbed=scrub_url(url),
+                    now=self.clock.now(),
+                )
+                continue
+            canonical = canonicalize_product_url(raw.canonical_url or url)
+            if not canonical:
+                stats["undetermined"] += 1
+                continue
+            # A URL is "judged" only once it produced a usable PDP identity;
+            # extract/canonical failures stay in the undetermined bucket so
+            # attempted == judged + undetermined always reconciles (AC-14).
+            stats["judged"] += 1
+            matched_targets = self._match_targets(raw.category_path, targets)
+            if not matched_targets:
+                stats["non_members"] += 1
+                continue
+            members.add(canonical)
+            for target in matched_targets:
+                bucket = cards_by_category[target.category_id]
+                if canonical in seen_by_category[target.category_id]:
+                    continue
+                seen_by_category[target.category_id].add(canonical)
+                bucket.append(
+                    CardObservation(
+                        url=url,
+                        canonical_url=canonical,
+                        name=raw.name,
+                        brand=raw.brand,
+                        price_text=None,
+                        image_url=raw.images[0] if raw.images else None,
+                        position=len(bucket) + 1,
+                        is_promo=False,
+                        reason=None,
+                    )
+                )
+                stats["category_links"] += 1
+        stats["members"] = len(members)
+        stats["unscanned"] = max(0, len(product_urls) - stats["attempted"])
+        self.reverse_scan_stats = stats
+        enumerations: dict[str, CategoryEnumeration] = {}
+        for target in targets:
+            cards = cards_by_category[target.category_id]
+            failures: list[str] = []
+            if stats["stopped_early"] or stats["unscanned"]:
+                failures.append("reverse_scan_incomplete")
+            if stats["undetermined"]:
+                failures.append("reverse_scan_undetermined")
+            if not cards:
+                failures.append("no_members_found_in_sitemap_scan")
+            pages: list[PageObservation] = []
+            if cards:
+                pages.append(
+                    PageObservation(
+                        page=1,
+                        url=target.url,
+                        label="sitemap_scan",
+                        total_text=None,
+                        cards=cards,
+                        dom_anchors=len(cards),
+                        dom_promo=0,
+                        pagination_disallowed=False,
+                        request_urls=[],
+                    )
+                )
+            enumerations[target.category_id] = CategoryEnumeration(
+                category=target,
+                strategy="sitemap_scan",
+                pages=pages,
+                published_total=None,
+                compliant_total=len(cards),
+                pagination_disallowed=False,
+                last_page_evidence="sitemap_scan",
+                failures=failures,
+            )
+        payload = {
+            **stats,
+            "members_by_category": {
+                target.category_id: len(cards_by_category[target.category_id])
+                for target in targets
+            },
+        }
+        incomplete = bool(stats["stopped_early"] or stats["unscanned"] or stats["undetermined"])
+        self.storage.add_event(
+            self.run_id,
+            "phase",
+            status="reverse_scan_complete",
+            payload=payload,
+            now=self.clock.now(),
+        )
+        if self.run_logger:
+            self.run_logger.event(
+                "reverse_scan_complete",
+                phase="detail",
+                status="partial" if incomplete else ("ok" if stats["category_links"] else "empty"),
+                payload=payload,
+            )
+        return enumerations
+
     def _ingest_enumerations(self, targets: list[CategoryRef], enumerations: dict) -> list[ProductRef]:
         refs: list[ProductRef] = []
         for category in targets:
@@ -350,6 +533,7 @@ class Orchestrator:
             if enumeration is None:
                 continue
             self.strategies[category.category_id] = enumeration.strategy
+            ref_source = "sitemap_scan" if enumeration.strategy == "sitemap_scan" else "listing"
             if category.subcategories:
                 self.storage.upsert_category(category, self.clock.now())
             seen: set[str] = set()
@@ -386,7 +570,7 @@ class Orchestrator:
                         canonical_url=card.canonical_url,
                         page=page.page,
                         position=card.position,
-                        source="listing",
+                        source=ref_source,
                         hints={
                             "name": card.name,
                             "brand": card.brand,
@@ -403,7 +587,7 @@ class Orchestrator:
                             "url": ref.canonical_url,
                             "page": ref.page,
                             "position": ref.position,
-                            "source": "listing",
+                            "source": ref_source,
                             "name": card.name,
                             "price": card.price_text,
                             "image": card.image_url,
@@ -486,13 +670,22 @@ class Orchestrator:
         if not self.config.enrichment.enabled or self.reducer is None or not self.reducer.allow_enrichment():
             return
         entries: list[tuple[str, str]] = []
-        per_category = self.config.enrichment.sample_per_category
-        counts: dict[str, int] = {}
-        for ref in refs:
-            if counts.get(ref.category_id, 0) >= per_category:
-                continue
-            counts[ref.category_id] = counts.get(ref.category_id, 0) + 1
-            entries.append((ref.canonical_url, ref.category_id))
+        if self.config.enrichment.mode == "full":
+            # Formal two-category delivery: every compliant unique PDP once.
+            seen_urls: set[str] = set()
+            for ref in refs:
+                if ref.canonical_url in seen_urls:
+                    continue
+                seen_urls.add(ref.canonical_url)
+                entries.append((ref.canonical_url, ref.category_id))
+        else:
+            per_category = self.config.enrichment.sample_per_category
+            counts: dict[str, int] = {}
+            for ref in refs:
+                if counts.get(ref.category_id, 0) >= per_category:
+                    continue
+                counts[ref.category_id] = counts.get(ref.category_id, 0) + 1
+                entries.append((ref.canonical_url, ref.category_id))
         if not entries or self.navigator_client is None:
             return
         started = time.monotonic()
@@ -568,8 +761,14 @@ class Orchestrator:
         else:
             status = observation.get("recommendation_status", "failed")
             raw.recommendation_status = status
+            if status == "not_attempted":
+                field_status = FieldStatus.NOT_ATTEMPTED
+            elif status == "failed":
+                field_status = FieldStatus.FAILED
+            else:
+                field_status = FieldStatus.NOT_PRESENT
             raw.fields["alternatives"] = FieldObservation(
-                status=FieldStatus.FAILED if status == "failed" else FieldStatus.NOT_PRESENT,
+                status=field_status,
                 source="browser",
                 observed_at=self.clock.now(),
                 note=observation.get("reason"),
@@ -937,7 +1136,10 @@ class Orchestrator:
                 reasons.add("failed")
             if any(status == ItemStatus.PENDING.value for status in statuses):
                 reasons.add("pending_backfill")
-            if self.reducer and self.reducer.level > 0:
+            # D1 only disables optional sampled enrichment, which never changes
+            # a stored product's core fields; it does not make a category
+            # incomplete. D2/D3 (listing-only / skipped data) do.
+            if self.reducer and int(self.reducer.level) >= int(DegradationLevel.D2):
                 reasons.add("degraded")
             if run_category.get("pagination_disallowed"):
                 reasons.add("pagination_disallowed")
@@ -949,6 +1151,12 @@ class Orchestrator:
                 for failure in failures
             ):
                 reasons.add("page_missing")
+            if "max_pages_reached" in failures:
+                reasons.add("max_pages_reached")
+            if "reverse_scan_incomplete" in failures:
+                reasons.add("reverse_scan_incomplete")
+            if "reverse_scan_undetermined" in failures:
+                reasons.add("reverse_scan_undetermined")
             if not rows:
                 reasons.add("page_missing")
             complete = (
@@ -1043,6 +1251,132 @@ class Orchestrator:
             for row in categories
             if row["compliant_coverage"] is not None
         }
+
+        # Coverage: stored products vs compliant-reachable set vs published total
+        # (PRD FR-24 / AC-14). The two denominators are reported separately.
+        stored_by_category: dict[str, set[str]] = {}
+        for snapshot in snapshots:
+            product_id = snapshot["data"].get("product_id")
+            for link in snapshot["categories"]:
+                stored_by_category.setdefault(link["category_id"], set()).add(product_id)
+        coverage_rows = []
+        for row in categories:
+            published = row["published_total"]
+            reachable = row["compliant_total"]
+            gap = published - reachable if published is not None and reachable is not None else None
+            if self.config.reverse_scan.enabled:
+                gap_reason = "sitemap_scan_published_total_unknown"
+            elif row["pagination_disallowed"]:
+                gap_reason = "pagination_disallowed"
+            elif gap:
+                gap_reason = "published_total_differs"
+            else:
+                gap_reason = "none"
+            coverage_rows.append(
+                {
+                    "category_id": row["category_id"],
+                    "name": row["name"],
+                    "stored_products": len(stored_by_category.get(row["category_id"], set())),
+                    "compliant_total": reachable,
+                    "published_total": published,
+                    "published_gap": gap,
+                    "reachable_share": (
+                        round(reachable / published, 4)
+                        if published and reachable is not None
+                        else None
+                    ),
+                    "compliant_coverage": row["compliant_coverage"],
+                    "gap_reason": gap_reason,
+                }
+            )
+        published_totals = [row["published_total"] for row in categories]
+        coverage = {
+            "basis": "stored products vs compliant-reachable set vs published total",
+            "categories": coverage_rows,
+            "totals": {
+                "stored_products": len(snapshots),
+                "compliant_reachable": sum(row["compliant_total"] or 0 for row in categories),
+                "published_total": (
+                    sum(published_totals)
+                    if published_totals and all(value is not None for value in published_totals)
+                    else None
+                ),
+            },
+            "note": (
+                "compliant_coverage measures processed products against the compliant-reachable "
+                "set, not the published total; the published gap is reported separately."
+            ),
+        }
+
+        # Inventory layers (PRD FR-26 / AC-16): products and variants separately.
+        inventory = {
+            "products": {"in_stock": 0, "out_of_stock": 0, "unknown": 0},
+            "variants": {"in_stock": 0, "out_of_stock": 0, "unknown": 0},
+        }
+        for snapshot in snapshots:
+            availability = snapshot["data"].get("availability") or "unknown"
+            product_bucket = availability if availability in inventory["products"] else "unknown"
+            inventory["products"][product_bucket] += 1
+            for variant in snapshot["variants"]:
+                value = variant.get("availability") or "unknown"
+                variant_bucket = value if value in inventory["variants"] else "unknown"
+                inventory["variants"][variant_bucket] += 1
+
+        # Shared SKUs across distinct product groups: hint only, never merge.
+        by_sku: dict[str, dict[str, list[dict]]] = {}
+        for snapshot in snapshots:
+            data = snapshot["data"]
+            for variant in snapshot["variants"]:
+                sku = variant.get("variant_sku")
+                if not sku:
+                    continue
+                by_sku.setdefault(sku, {}).setdefault(data["product_id"], []).append(
+                    {
+                        "product_id": data["product_id"],
+                        "url": data.get("canonical_url"),
+                        "price": variant.get("price"),
+                        "pack_size": variant.get("pack_size"),
+                        "availability": variant.get("availability"),
+                    }
+                )
+        shared_skus = []
+        for sku, product_map in sorted(by_sku.items()):
+            if len(product_map) < 2:
+                continue
+            products = [
+                entries[0] for _, entries in sorted(product_map.items(), key=lambda item: item[0])
+            ]
+
+            def _same(field: str) -> bool:
+                return len({compact_json(product.get(field)) for product in products}) <= 1
+
+            shared_skus.append(
+                {
+                    "variant_sku": sku,
+                    "product_count": len(products),
+                    "products": products,
+                    "same_price": _same("price"),
+                    "same_pack_size": _same("pack_size"),
+                    "same_availability": _same("availability"),
+                }
+            )
+
+        # Recommendation coverage: product attempts vs relation titles (AC-15).
+        relations = sum(len(snapshot["data"].get("alternatives") or []) for snapshot in snapshots)
+        relations_with_title = sum(
+            1
+            for snapshot in snapshots
+            for entry in (snapshot["data"].get("alternatives") or [])
+            if entry.get("title")
+        )
+        products_attempted = min(
+            len(snapshots),
+            sum(
+                1
+                for observation in self.enrichment.values()
+                if observation.get("recommendation_status") in ("found", "not_present", "failed")
+            ),
+        )
         report = {
             "run_id": self.run_id,
             "status": status,
@@ -1101,12 +1435,31 @@ class Orchestrator:
                     row["category_id"] for row in categories if row["pagination_disallowed"]
                 ],
                 "compliant_coverage": compliant,
-                "pagination_policy": "first_pages_only_no_next",
+                "pagination_policy": (
+                    "sitemap_pdp_reverse_scan" if self.config.reverse_scan.enabled
+                    else "first_pages_only_no_next"
+                ),
+                "reverse_scan_enabled": bool(self.config.reverse_scan.enabled),
             },
             "recommendations": {
+                "mode": self.config.enrichment.mode,
                 "attempted": sum(value for key, value in recommendations.items() if key != "not_attempted"),
                 **{key: recommendations.get(key, 0) for key in ("found", "not_present", "failed", "not_attempted")},
+                "products_attempted": products_attempted,
+                "products_not_attempted": max(0, len(snapshots) - products_attempted),
+                "relations": relations,
+                "relations_with_title": relations_with_title,
+                "title_coverage": (
+                    round(relations_with_title / relations, 4) if relations else None
+                ),
             },
+            "coverage": coverage,
+            "inventory": inventory,
+            "data_quality": {
+                "shared_skus": shared_skus,
+                "shared_sku_count": len(shared_skus),
+            },
+            "reverse_scan": self.reverse_scan_stats if self.config.reverse_scan.enabled else None,
             "http": http,
             "circuit": circuit,
             "degradation": degradation,
@@ -1198,10 +1551,16 @@ class Orchestrator:
         sampled_hours = sampled_total_seconds / 3600.0
         return {
             "basis": {
+                "measured_from_run_id": self.run_id,
                 "categories_discovered": categories,
                 "products_in_sitemap": product_urls,
                 "rate_limit_per_host_per_second": rate,
-                "listing_policy": "first_pages_only_no_pagination",
+                "listing_policy": (
+                    "sitemap_pdp_reverse_scan"
+                    if self.config.reverse_scan.enabled
+                    else "first_pages_only_no_pagination"
+                ),
+                "enrichment_mode": self.config.enrichment.mode,
                 "measured_detail_seconds": round(measured_detail, 3) if measured_detail else None,
                 "measured_enrichment_seconds": round(measured_enrich, 3) if measured_enrich else None,
                 "sampled_enrichment_per_category": self.config.enrichment.sample_per_category,
@@ -1235,17 +1594,28 @@ class Orchestrator:
         limitations = [
             "Single-process, single-scheduler prototype; no cross-process concurrency (NFR-11).",
             "Public-site layout can change; JSON-LD is the primary contract and HTML is secondary.",
-            "Browser enrichment is sampled per category by design, not run for every product.",
+            (
+                "Browser enrichment attempted every compliant unique PDP (enrichment.mode=full)."
+                if self.config.enrichment.mode == "full"
+                else "Browser enrichment is sampled per category by design; the delivery run uses --enrich-all."
+            ),
             "robots.txt is re-read per run; an unreachable rules file fails closed for the affected host.",
-            "Pagination is permanently disabled (P0: Next navigates to ?page=N, which robots denies); "
-            "coverage is limited to the compliant first pages of the parent and subcategories.",
         ]
+        if self.config.reverse_scan.enabled:
+            limitations.append(
+                "Category membership came from a sitemap-driven PDP reverse scan (products.xml): every "
+                "product URL was fetched once and attributed by its own PDP category path, so the full "
+                "category catalog is covered without requesting any robots-disallowed pagination URL."
+            )
+        else:
+            limitations.append(
+                "Pagination is permanently disabled (P0: Next navigates to ?page=N, which robots denies); "
+                "coverage is limited to the compliant first pages of the parent and subcategories."
+            )
         if status != "completed":
             limitations.append("One or more categories are partial; see category reasons.")
         if discovery.failures:
             limitations.append("Discovery reported failures; full-site plan uses available sitemap counts.")
-        if self.config.strategy == "api":
-            limitations.append("Listing used the public Algolia query API fallback rather than the browser UI.")
         return limitations
 
     # -------------------------------------------------------------- finalize

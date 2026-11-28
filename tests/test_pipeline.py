@@ -12,7 +12,6 @@ from safco_agent.export import export_run
 from safco_agent.extract import classify, extract_product, parse_listing_cards
 from safco_agent.models import (
     CategoryRef,
-    CategoryStatus,
     FetchResult,
     ItemStatus,
     PageType,
@@ -142,7 +141,6 @@ def build_product(name: str = "Demo Nitrile Gloves"):
 def test_rerun_is_idempotent_and_run_snapshots_are_stable(tmp_path):
     config = make_config(tmp_path)
     storage = Storage(config.db_file())
-    clock = FakeClock()
     seed(storage, config, "run-1")
     product1, category = build_product("Original Name")
     storage.commit_product("run-1", "item-1", product1, category, 1, 1)
@@ -313,7 +311,7 @@ def test_resume_matches_clean_run(tmp_path):
     clean = Orchestrator(
         clean_config, clock=FakeClock(), navigator=FakeNavigator(make_cards()), fetcher=StubFetcher(make_responses(), FakeClock())
     )
-    clean_result = clean.crawl()
+    clean.crawl()
     clean.storage.close()
 
     resume_root = tmp_path / "resume"

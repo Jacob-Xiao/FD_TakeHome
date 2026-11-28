@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import timedelta
 
 from safco_agent.circuit import CircuitRegistry
 from safco_agent.config import CircuitSettings, DegradationSettings, HttpSettings

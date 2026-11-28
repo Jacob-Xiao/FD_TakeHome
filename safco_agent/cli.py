@@ -44,6 +44,10 @@ def _apply_overrides(config: CrawlConfig, args) -> CrawlConfig:
         config.strategy = args.strategy
     if getattr(args, "no_enrichment", False):
         config.enrichment = config.enrichment.model_copy(update={"enabled": False})
+    if getattr(args, "enrich_all", False):
+        config.enrichment = config.enrichment.model_copy(update={"mode": "full"})
+    if getattr(args, "reverse_scan", False):
+        config.reverse_scan = config.reverse_scan.model_copy(update={"enabled": True})
     if getattr(args, "llm", False):
         config.llm = config.llm.model_copy(update={"enabled": True})
     return config
@@ -55,11 +59,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     crawl = sub.add_parser("crawl", help="run discovery, listing and detail extraction")
     crawl.add_argument("--config", default="config/crawl.yaml")
-    crawl.add_argument("--max-pages", type=int)
+    crawl.add_argument(
+        "--max-pages",
+        type=int,
+        help="max first-page listing slots per target category (parent counts as 1; default: config)",
+    )
     crawl.add_argument("--max-items", type=int)
     crawl.add_argument("--budget", type=float)
     crawl.add_argument("--strategy", choices=["auto", "playwright", "server"])
     crawl.add_argument("--no-enrichment", action="store_true")
+    crawl.add_argument(
+        "--enrich-all",
+        action="store_true",
+        help="attempt browser enrichment for every compliant unique PDP (formal delivery run)",
+    )
+    crawl.add_argument(
+        "--reverse-scan",
+        action="store_true",
+        help="attribute products to categories via products.xml + PDP category reverse scan (full category coverage, no pagination)",
+    )
     crawl.add_argument("--llm", action="store_true", help="enable the optional LLM packaging fallback")
     crawl.add_argument("--db")
     crawl.add_argument("--output")
@@ -238,6 +256,54 @@ def _run_report(args, config: CrawlConfig) -> int:
         connection.close()
 
 
+def _run_export(args, config: CrawlConfig) -> int:
+    """Re-export a run from its own persisted snapshot (FR-11 / AC-04).
+
+    The shared ``output/run_report.json`` belongs to whichever run wrote it
+    last and must never be adopted for a different ``run_id``. New runs persist
+    their report in ``run_reports``; legacy runs may reuse the shared file only
+    when its embedded ``run_id`` matches, otherwise a recoverable-facts report
+    is exported with the missing snapshot called out explicitly.
+    """
+    storage = Storage(config.db_file())
+    try:
+        row = storage.get_run(args.run_id)
+        if not row:
+            print(f"run not found: {args.run_id}", file=sys.stderr)
+            return 2
+        run_config = _config_from_run(row, config.project_root)
+        report = storage.get_report(args.run_id)
+        if report is None:
+            # No persisted snapshot: the shared file is recoverable evidence at
+            # best, even when its run_id matches, so the missing snapshot is
+            # always marked explicitly (AC-04).
+            report_path = run_config.output_path() / "run_report.json"
+            candidate = None
+            if report_path.exists():
+                try:
+                    candidate = json.loads(report_path.read_text(encoding="utf-8"))
+                except (json.JSONDecodeError, OSError):
+                    candidate = None
+            if isinstance(candidate, dict) and candidate.get("run_id") == args.run_id:
+                report = dict(candidate)
+            else:
+                report = {
+                    "run_id": args.run_id,
+                    "status": row["status"],
+                    "categories": storage.list_run_categories(args.run_id),
+                }
+            report["missing"] = sorted(
+                set(report.get("missing") or []) | {"run_report_snapshot"}
+            )
+        report = dict(report)
+        report["run_id"] = args.run_id
+        paths = export_run(storage, args.run_id, run_config, report)
+        _print({key: str(value) for key, value in paths.items()})
+        return 0
+    finally:
+        storage.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -287,25 +353,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "export":
-        storage = Storage(config.db_file())
-        row = storage.get_run(args.run_id)
-        if not row:
-            print(f"run not found: {args.run_id}", file=sys.stderr)
-            return 2
-        run_config = _config_from_run(row, config.project_root)
-        report_path = run_config.output_path() / "run_report.json"
-        if report_path.exists():
-            report = json.loads(report_path.read_text(encoding="utf-8"))
-        else:
-            report = {
-                "run_id": args.run_id,
-                "status": row["status"],
-                "categories": storage.list_run_categories(args.run_id),
-            }
-        paths = export_run(storage, args.run_id, run_config, report)
-        _print({key: str(value) for key, value in paths.items()})
-        storage.close()
-        return 0
+        return _run_export(args, config)
 
     if args.command == "plan":
         orchestrator = Orchestrator(config)

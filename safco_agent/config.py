@@ -54,11 +54,29 @@ class DegradationSettings(BaseModel):
 class EnrichmentSettings(BaseModel):
     enabled: bool = True
     recommendations: bool = True
+    # sample: bounded per-category sample (fast/full-site runs).
+    # full: attempt every compliant unique PDP (formal two-category delivery).
+    mode: Literal["sample", "full"] = "sample"
     sample_per_category: int = 2
     page_wait_ms: int = 2000
     scroll_steps: int = 6
     scroll_step_px: int = 1200
     scroll_wait_ms: int = 700
+
+
+class ReverseScanSettings(BaseModel):
+    """Compliant full-category coverage via the products sitemap (ADR-0003).
+
+    When enabled, instead of enumerating the (pagination-disabled) category
+    listing pages, the run fetches every product URL from ``products.xml`` once
+    through the normal policy layer, reads each PDP's own category/breadcrumb,
+    and attributes the product to the configured target categories whose name
+    matches a category path segment. This reaches every product that belongs to
+    the category without ever requesting a robots-disallowed pagination URL.
+    """
+
+    enabled: bool = False
+    sitemap_hint: str = "products.xml"
 
 
 class CategoryConfig(BaseModel):
@@ -127,6 +145,7 @@ class CrawlConfig(BaseModel):
     circuit: CircuitSettings = Field(default_factory=CircuitSettings)
     degradation: DegradationSettings = Field(default_factory=DegradationSettings)
     enrichment: EnrichmentSettings = Field(default_factory=EnrichmentSettings)
+    reverse_scan: ReverseScanSettings = Field(default_factory=ReverseScanSettings)
     llm: LlmSettings = Field(default_factory=LlmSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
     categories: list[CategoryConfig]

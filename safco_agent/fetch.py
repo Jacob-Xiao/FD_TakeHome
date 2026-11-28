@@ -8,10 +8,8 @@ so that FR-14/FR-15/FR-20 cannot be bypassed. Browser navigations use the same
 from __future__ import annotations
 
 import random
-import ssl
-import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -19,8 +17,8 @@ import httpx
 
 from .circuit import CircuitRegistry
 from .config import CrawlConfig
-from .models import AttemptRecord, FetchResult, ItemStatus, PageType
-from .retry import backoff_delay, classify, is_neutral, parse_retry_after
+from .models import AttemptRecord, FetchResult, PageType
+from .retry import backoff_delay, classify, parse_retry_after
 from .storage import Storage
 from .util import Clock, RobotsCheck, RobotsRules, is_pagination_url, iso, scrub_url
 
@@ -385,7 +383,6 @@ class FetchClient:
         url: str,
         category_id: str,
         item_id: str | None = None,
-        allow_retry: bool = True,
         probe_scope: str | None = None,
         method: str = "GET",
         headers: dict[str, str] | None = None,
@@ -468,7 +465,6 @@ class FetchClient:
                 log(phase, url, 0, "circuit_open", None, reason, 0, item_id, category_id)
                 return result(ok=False, outcome="circuit_open", url=url, reason=reason)
             epoch = probe_epoch
-            allow_retry = False
 
         attempts: list[AttemptRecord] = []
         max_attempts = 1 if scope else max(1, self.config.http.max_attempts)
@@ -665,24 +661,3 @@ class FetchClient:
                 self.clock.sleep(wait)
             self.circuit.tick(self.clock.now())
         return self.circuit.host_record(host).state == "half-open"
-
-    def request_json(
-        self,
-        phase: str,
-        url: str,
-        category_id: str,
-        method: str = "POST",
-        headers: dict[str, str] | None = None,
-        json_body: Any = None,
-        item_id: str | None = None,
-    ) -> FetchResult:
-        return self.fetch(
-            phase,
-            url,
-            category_id,
-            item_id=item_id,
-            allow_retry=True,
-            method=method,
-            headers=headers,
-            json_body=json_body,
-        )

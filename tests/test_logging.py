@@ -3,10 +3,8 @@ from __future__ import annotations
 import io
 import json
 from contextlib import redirect_stdout
-from datetime import datetime, timezone
 
 import httpx
-import pytest
 
 from safco_agent.circuit import CircuitRegistry
 from safco_agent.cli import main

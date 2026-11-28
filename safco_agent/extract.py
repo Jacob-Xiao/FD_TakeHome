@@ -7,12 +7,11 @@ bounded browser enrichment in ``navigator``.
 
 from __future__ import annotations
 
+import html as html_lib
 import json
-import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Any
 
 from lxml import html as lxml_html
 
@@ -31,11 +30,13 @@ from .util import (
     canonicalize_product_url,
     normalize_space,
     parse_pack_size,
-    parse_price_text,
 )
 
-REQUIRED_FIELDS = [
-    "name",
+# External field-state contract (PRD FR-26 / AC-16): exactly these twelve
+# keys appear in ``field_states_json``. Internal extraction still uses the
+# ``name`` key; ``validate_product`` maps it to ``product_name``.
+FIELD_CONTRACT = [
+    "product_name",
     "brand",
     "sku",
     "category_hierarchy",
@@ -71,6 +72,41 @@ def _text(value) -> str | None:
     if isinstance(value, dict):
         value = value.get("name") or value.get("@id")
     return normalize_space(str(value))
+
+
+def display_text(value) -> str | None:
+    """Decode structured display text once, then normalize whitespace.
+
+    JSON-LD strings can carry raw entities (``&quot;``, ``&reg;``, ``&trade;``,
+    ``&nbsp;``). This helper is applied only to human-readable display fields
+    (product/brand/variant names and descriptions), never to URLs, SKUs or
+    other identity keys. HTML DOM text is already decoded by the parser and
+    must not be passed through ``html.unescape`` again.
+    """
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        # Display text never falls back to ``@id``: an @id is a URL/identifier,
+        # not a human-readable label. A name-less dict yields no text.
+        value = value.get("name")
+        if value is None:
+            return None
+    return normalize_space(html_lib.unescape(str(value)))
+
+
+def _anchor_title(anchor) -> str | None:
+    """Recommendation link title: visible text, then ``img alt``, then ``aria-label``.
+
+    Titles are capped at 120 characters to match the browser enrichment path.
+    """
+    text = normalize_space(anchor.xpath("string(.)"))
+    if text:
+        return text[:120]
+    alt = normalize_space(anchor.xpath("string(.//img/@alt)"))
+    if alt:
+        return alt[:120]
+    aria = normalize_space(anchor.get("aria-label"))
+    return aria[:120] if aria else None
 
 
 def _flatten_jsonld(value) -> list[dict]:
@@ -158,8 +194,8 @@ def parse_listing_payload(page: str, base_url: str) -> ListingPayload:
                 CardObservation(
                     url=str(url) if url else None,
                     canonical_url=canonical,
-                    name=normalize_space(item.get("name")),
-                    brand=normalize_space(brand),
+                    name=display_text(item.get("name")),
+                    brand=display_text(brand),
                     price_text=f"${price}" if price is not None else None,
                     image_url=normalize_space(image),
                     position=position,
@@ -172,7 +208,7 @@ def parse_listing_payload(page: str, base_url: str) -> ListingPayload:
             item = element.get("item") if isinstance(element, dict) else None
             if isinstance(item, dict) and item.get("url"):
                 payload.subcategories.append(
-                    {"name": normalize_space(item.get("name")), "url": item.get("url")}
+                    {"name": display_text(item.get("name")), "url": item.get("url")}
                 )
     try:
         tree = lxml_html.fromstring(page)
@@ -323,7 +359,7 @@ def _variant_from_json(item: dict) -> VariantData | None:
     if isinstance(offers, list):
         offers = offers[0] if offers else {}
     offers = offers or {}
-    name = _text(item.get("name"))
+    name = display_text(item.get("name"))
     image = item.get("image")
     if isinstance(image, list):
         image = image[0] if image else None
@@ -353,16 +389,16 @@ def extract_product(page: str, url: str, *, now: datetime | None = None) -> RawP
     canonical = canonical or canonicalize_product_url(url)
     source_url = url
 
-    name = _text(product.get("name"))
+    name = display_text(product.get("name"))
     if not name:
         h1 = normalize_space(tree.xpath("string(//h1)"))
         name = h1
 
-    brand = _text(product.get("brand"))
+    brand = display_text(product.get("brand"))
     group_sku = _text(product.get("productGroupID") or product.get("sku"))
     category = _text(product.get("category")) or _breadcrumb_path(graphs)
 
-    description = _text(product.get("description"))
+    description = display_text(product.get("description"))
     description_source = "jsonld" if description else None
     if not description:
         for xpath in (
@@ -419,7 +455,7 @@ def extract_product(page: str, url: str, *, now: datetime | None = None) -> RawP
             variants.append(
                 VariantData(
                     variant_sku=sku,
-                    name=_text(offers.get("name")) or name,
+                    name=display_text(offers.get("name")) or name,
                     price=group_price,
                     currency=currency,
                     availability=availability,
@@ -453,7 +489,10 @@ def extract_product(page: str, url: str, *, now: datetime | None = None) -> RawP
         if price_min is not None:
             price_source = "html_meta"
 
-    pack_size = parse_pack_size(name, description, *[v.name for v in variants if v.name])
+    # Group-level pack evidence comes only from group text; per-variant pack
+    # values stay on their variant and are aggregated later only if identical
+    # (FR-08: never borrow one variant's count for the whole group).
+    pack_size = parse_pack_size(name, description)
 
     specs = _jsonld_specs(product)
     html_specs, spec_container_seen = _html_specs(tree)
@@ -471,7 +510,7 @@ def extract_product(page: str, url: str, *, now: datetime | None = None) -> RawP
                 alternatives.append(
                     AlternativeEntry(
                         url=link,
-                        title=normalize_space(anchor.xpath("string(.)")),
+                        title=_anchor_title(anchor),
                         relation="related",
                         source="html",
                     )
@@ -545,9 +584,9 @@ def extract_product(page: str, url: str, *, now: datetime | None = None) -> RawP
     )
 
     sources = {}
-    for field, observation in fields.items():
+    for field_name, observation in fields.items():
         if observation.source:
-            sources[field] = observation.source
+            sources[field_name] = observation.source
 
     return RawProduct(
         source_url=source_url,

@@ -1,29 +1,25 @@
 """Navigator agent (ADR-0003, ADR-0004, ADR-0009).
 
-Discovery reads the public sitemap. Listing enumeration uses one serial
-Playwright browser and the site's own Next control; every request passes a
-robots check in a Playwright route handler, so a disallowed URL can never be
-sent. If the browser path is unavailable, the same Algolia query the page's
-JavaScript issues is used directly (the public search key is embedded in the
-page; the API host publishes no robots restrictions).
+Discovery reads the public sitemap. Listing enumeration loads the query-free
+first page of the target parent category and of each subcategory; Next and all
+other pagination URLs are refused before send (ADR-0003). Playwright requests
+pass a robots check in a route handler; the server fallback applies the same
+checks in ``FetchClient``.
 
-PDP enrichment is bounded and only runs for a configured sample per category.
+PDP enrichment is bounded by configuration: ``sample`` (default) attempts a
+small per-category sample, ``full`` attempts every compliant unique PDP.
 """
 
 from __future__ import annotations
 
-import json
 import re
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from datetime import datetime
 from urllib.parse import urlsplit
 
-from lxml import html as lxml_html
-
 from .config import CrawlConfig
-from .extract import ListingPayload, parse_listing_payload, parse_jsonld
+from .extract import ListingPayload, parse_listing_payload
 from .fetch import FetchClient
 from .models import (
     CardObservation,
@@ -32,14 +28,7 @@ from .models import (
     PageObservation,
 )
 from .storage import Storage
-from .util import (
-    Clock,
-    is_pagination_url,
-    canonicalize_product_url,
-    normalize_space,
-    parse_price_text,
-    scrub_url,
-)
+from .util import Clock, is_pagination_url, scrub_url
 
 CATEGORY_SITEMAP_HINT = "catalog.xml"
 PRODUCTS_SITEMAP_HINT = "products.xml"
@@ -58,6 +47,7 @@ def _xml_locs(text: str) -> list[str]:
 class Discovery:
     sitemap_index: list[str] = field(default_factory=list)
     category_urls: list[str] = field(default_factory=list)
+    product_urls: list[str] = field(default_factory=list)
     product_url_count: int = 0
     targets: list[CategoryRef] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
@@ -89,6 +79,7 @@ class Navigator:
         self.fetch = fetch_client
         self.storage = storage
         self.run_id = run_id
+        self.deadline_mono: float | None = None
 
     # ------------------------------------------------------------- discovery
     def discover(self) -> Discovery:
@@ -111,7 +102,9 @@ class Navigator:
         if products_url:
             response = self.fetch.fetch("discovery", products_url, "discovery")
             if response.ok and response.text:
-                result.product_url_count = len(_xml_locs(response.text))
+                product_locs = _xml_locs(response.text)
+                result.product_urls = product_locs
+                result.product_url_count = len(product_locs)
             else:
                 result.failures.append(f"products_sitemap:{response.outcome}:{response.reason}")
 
@@ -317,15 +310,15 @@ class Navigator:
             result.failures.append("parent_page_missing")
             return result
 
-        for index, subcategory in enumerate(parent_payload.subcategories, start=2):
-            sub_url = subcategory.get("url")
-            if not sub_url:
-                continue
+        slots, truncated = self._subcategory_slots(parent_payload.subcategories)
+        for index, subcategory in slots:
             sub_obs, _ = load_listing(
-                sub_url, subcategory.get("name") or f"subcategory-{index}", index
+                subcategory["url"], subcategory.get("name") or f"subcategory-{index}", index
             )
             if sub_obs is not None:
                 observations.append(sub_obs)
+        if truncated:
+            result.failures.append("max_pages_reached")
 
         page.close()
         if pagination_denied:
@@ -393,13 +386,15 @@ class Navigator:
         category.subcategories = parent_payload.subcategories
         if parent_payload.category_path:
             category.path = parent_payload.category_path
-        for index, subcategory in enumerate(parent_payload.subcategories, start=2):
-            sub_url = subcategory.get("url")
-            if not sub_url:
-                continue
-            sub_obs, _ = fetch_listing(sub_url, subcategory.get("name") or f"subcategory-{index}", index)
+        slots, truncated = self._subcategory_slots(parent_payload.subcategories)
+        for index, subcategory in slots:
+            sub_obs, _ = fetch_listing(
+                subcategory["url"], subcategory.get("name") or f"subcategory-{index}", index
+            )
             if sub_obs is not None:
                 observations.append(sub_obs)
+        if truncated:
+            result.failures.append("max_pages_reached")
         seen: set[str] = set()
         for observation in observations:
             for card in observation.cards:
@@ -414,6 +409,18 @@ class Navigator:
         if not parent_payload.cards:
             result.failures.append("parent_itemlist_empty")
         return result
+
+    def _subcategory_slots(self, subcategories: list[dict]) -> tuple[list[tuple[int, dict]], bool]:
+        """First-page slots allowed by ``max_pages_per_category``.
+
+        The parent category occupies slot 1; subcategories start at slot 2.
+        The value is a per-target-category cap on visited first pages, so
+        ``1`` visits only the parent and ``2`` adds the first subcategory.
+        """
+        limit = max(1, int(self.config.run.max_pages_per_category or 1))
+        usable = [subcategory for subcategory in subcategories if subcategory.get("url")]
+        selected = usable[: max(0, limit - 1)]
+        return list(enumerate(selected, start=2)), len(usable) > len(selected)
 
     @staticmethod
     def _stats(page) -> tuple[str | None, int | None]:
@@ -446,6 +453,16 @@ class Navigator:
             route_denied: list[dict] = []
 
             for url, category_id in entries:
+                if self.deadline_mono is not None and self.clock.monotonic() >= self.deadline_mono:
+                    observations[url] = {
+                        "specs": [],
+                        "alternatives": [],
+                        "recommendation_status": "not_attempted",
+                        "reason": "budget",
+                        "duration_ms": 0,
+                        "category_id": category_id,
+                    }
+                    continue
                 # ADR-0009 v1.10: resolve the redirect chain through the HTTP
                 # policy client before the browser loads anything; route
                 # handlers cannot see server-side redirect hops.
@@ -531,12 +548,20 @@ class Navigator:
                             containers[id] = !!el;
                             if (el) {
                               el.querySelectorAll("a[href*='/product/']").forEach(a => {
-                                alternatives.push({url: a.href, title: (a.innerText || "").trim().slice(0, 120)});
+                                const img = a.querySelector("img");
+                                const title = ((a.innerText || "").trim()
+                                  || ((img && img.alt) || "").trim()
+                                  || (a.getAttribute("aria-label") || "").trim()).slice(0, 120);
+                                alternatives.push({url: a.href, title});
                               });
                             }
                           });
                           document.querySelectorAll("[id*='recommend'] a[href*='/product/']").forEach(a => {
-                            alternatives.push({url: a.href, title: (a.innerText || "").trim().slice(0, 120)});
+                            const img = a.querySelector("img");
+                            const title = ((a.innerText || "").trim()
+                              || ((img && img.alt) || "").trim()
+                              || (a.getAttribute("aria-label") || "").trim()).slice(0, 120);
+                            alternatives.push({url: a.href, title});
                             containers["recommend_blocks"] = true;
                           });
                           return {
