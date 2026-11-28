@@ -1198,6 +1198,118 @@ class Storage:
             "truncated": self.attempts_truncated(run_id),
         }
 
+    def llm_usage(self, run_id: str) -> dict:
+        """Resume-safe LLM attempt/wait usage derived from authoritative events."""
+        rows = self.conn.execute(
+            "SELECT status, payload_json FROM run_events WHERE run_id=? AND kind='llm'",
+            (run_id,),
+        ).fetchall()
+        attempts = 0
+        duration_ms = 0
+        for row in rows:
+            payload = _json_load(row["payload_json"], {})
+            if payload.get("provider") and payload.get("duration_ms") is not None:
+                attempts += 1
+                duration_ms += int(payload["duration_ms"])
+        return {"attempts": attempts, "duration_seconds": duration_ms / 1000.0}
+
+    def llm_stats(self, run_id: str) -> dict:
+        rows = self.conn.execute(
+            "SELECT status, payload_json, created_at FROM run_events WHERE run_id=? AND kind='llm' ORDER BY id",
+            (run_id,),
+        ).fetchall()
+        terminal = {
+            "adopted",
+            "abstained",
+            "rejected",
+            "failed",
+            "skipped_no_key",
+            "skipped_no_evidence",
+            "skipped_budget",
+            "skipped_degraded",
+        }
+        by_status: dict[str, int] = {}
+        by_provider: dict[str, dict] = {}
+        rejected: dict[str, int] = {}
+        durations: list[int] = []
+        tokens = {"prompt": 0, "completion": 0, "total": 0}
+        evidence_hashes: list[str] = []
+        models: set[str] = set()
+        tasks = 0
+        adopted_product_fields = 0
+        adopted_variant_fields = 0
+        for row in rows:
+            status = row["status"] or "unknown"
+            payload = _json_load(row["payload_json"], {})
+            by_status[status] = by_status.get(status, 0) + 1
+            if status in terminal:
+                tasks += 1
+            provider = payload.get("provider")
+            if provider:
+                entry = by_provider.setdefault(
+                    provider,
+                    {"events": 0, "models": [], "duration_ms": 0, "tokens": {"prompt": 0, "completion": 0, "total": 0}},
+                )
+                entry["events"] += 1
+                model = payload.get("model")
+                if model and model not in entry["models"]:
+                    entry["models"].append(model)
+                    models.add(model)
+                if payload.get("duration_ms") is not None:
+                    entry["duration_ms"] += int(payload["duration_ms"])
+                usage = payload.get("tokens") or {}
+                if isinstance(usage, dict):
+                    for source, target in (
+                        ("prompt_tokens", "prompt"),
+                        ("completion_tokens", "completion"),
+                        ("total_tokens", "total"),
+                    ):
+                        if isinstance(usage.get(source), (int, float)):
+                            entry["tokens"][target] += int(usage[source])
+            if payload.get("duration_ms") is not None:
+                durations.append(int(payload["duration_ms"]))
+            if status == "adopted":
+                if payload.get("adopted_product"):
+                    adopted_product_fields += 1
+                adopted_variant_fields += len(payload.get("adopted_variants") or [])
+            for reason in payload.get("rejected") or []:
+                key = str(reason).split(":", 1)[0][:80]
+                rejected[key] = rejected.get(key, 0) + 1
+            usage = payload.get("tokens") or {}
+            if isinstance(usage, dict):
+                for source, target in (
+                    ("prompt_tokens", "prompt"),
+                    ("completion_tokens", "completion"),
+                    ("total_tokens", "total"),
+                ):
+                    if isinstance(usage.get(source), (int, float)):
+                        tokens[target] += int(usage[source])
+            evidence = payload.get("evidence_sha256")
+            if evidence and evidence not in evidence_hashes and len(evidence_hashes) < 20:
+                evidence_hashes.append(evidence)
+        durations.sort()
+        return {
+            "tasks": tasks,
+            "events": len(rows),
+            "by_status": by_status,
+            "by_provider": by_provider,
+            "models": sorted(models),
+            "adopted": {
+                "product_fields": adopted_product_fields,
+                "variant_fields": adopted_variant_fields,
+            },
+            "rejected": rejected,
+            "attempts": sum(entry["events"] for entry in by_provider.values()),
+            "duration_ms": {
+                "count": len(durations),
+                "min": durations[0] if durations else None,
+                "max": durations[-1] if durations else None,
+                "avg": round(sum(durations) / len(durations), 1) if durations else None,
+            },
+            "tokens": tokens,
+            "evidence_sha256": evidence_hashes,
+        }
+
     def field_coverage(self, run_id: str) -> dict:
         rows = self.conn.execute(
             "SELECT data_json FROM run_products WHERE run_id=?", (run_id,)

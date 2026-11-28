@@ -25,12 +25,18 @@ SENSITIVE_PARAMS = {
 PRODUCT_PATH_RE = re.compile(r"^/product/[a-z0-9][a-z0-9\-]*$", re.I)
 PAGINATION_PARAMS = {"page", "p", "product_list_limit"}
 
+PACK_UNIT_ALIASES = {"pkg": "pack", "pk": "pack", "cs": "case", "bx": "box"}
+PACK_UNITS = "box|case|pack|bag|bottle|vial|kit|pair|roll|jar|tube|sleeve|pkg|pk|cs|bx"
 PACK_RE = re.compile(
-    r"(?P<count>\d+(?:\.\d+)?)\s*(?:/|per\s+)\s*(?P<unit>box|case|pack|bag|bottle|vial|kit|pair|roll|jar|tube)\b",
+    rf"(?P<count>\d{{1,6}}(?:,\d{{3}})*(?:\.\d+)?)\s*(?:/|per\s+)\s*(?P<unit>{PACK_UNITS})\b",
     re.I,
 )
 PACK_ALT_RE = re.compile(
-    r"(?P<count>\d+)\s+(?:gloves?|pairs?|pieces?|units?)\s+per\s+(?P<unit>box|case|pack|bag|bottle|vial|kit|pair|roll|jar|tube)\b",
+    rf"(?P<count>\d{{1,6}}(?:,\d{{3}})*)\s+(?:gloves?|pairs?|pieces?|units?)\s+per\s+(?P<unit>{PACK_UNITS})\b",
+    re.I,
+)
+PACK_OF_RE = re.compile(
+    rf"(?P<unit>{PACK_UNITS})\s+of\s+(?P<count>\d{{1,6}}(?:,\d{{3}})*)\b",
     re.I,
 )
 
@@ -189,10 +195,13 @@ def parse_pack_size(*texts: str | None) -> str | None:
     for text in texts:
         if not text:
             continue
-        for pattern in (PACK_RE, PACK_ALT_RE):
+        for pattern in (PACK_RE, PACK_ALT_RE, PACK_OF_RE):
             match = pattern.search(text)
             if match:
-                return f"{match.group('count')}/{match.group('unit').lower()}"
+                count = match.group("count").replace(",", "")
+                unit = match.group("unit").lower()
+                unit = PACK_UNIT_ALIASES.get(unit, unit)
+                return f"{count}/{unit}"
     return None
 
 

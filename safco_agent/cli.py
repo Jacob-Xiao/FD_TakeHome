@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .config import CrawlConfig, load_config
 from .export import export_run
+from .llm import llm_check
 from .logschema import OUTCOMES, PHASES
 from .orchestrator import Orchestrator
 from .storage import Storage
@@ -43,6 +44,8 @@ def _apply_overrides(config: CrawlConfig, args) -> CrawlConfig:
         config.strategy = args.strategy
     if getattr(args, "no_enrichment", False):
         config.enrichment = config.enrichment.model_copy(update={"enabled": False})
+    if getattr(args, "llm", False):
+        config.llm = config.llm.model_copy(update={"enabled": True})
     return config
 
 
@@ -57,6 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     crawl.add_argument("--budget", type=float)
     crawl.add_argument("--strategy", choices=["auto", "playwright", "server"])
     crawl.add_argument("--no-enrichment", action="store_true")
+    crawl.add_argument("--llm", action="store_true", help="enable the optional LLM packaging fallback")
     crawl.add_argument("--db")
     crawl.add_argument("--output")
 
@@ -84,6 +88,12 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("--run-id", required=True)
     report.add_argument("--config", default="config/crawl.yaml")
     report.add_argument("--db")
+
+    llm_check_parser = sub.add_parser(
+        "llm-check", help="check an LLM provider with a minimal packaging prompt"
+    )
+    llm_check_parser.add_argument("--config", default="config/crawl.yaml")
+    llm_check_parser.add_argument("--fixture", default=None)
 
     return parser
 
@@ -308,6 +318,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "report":
         return _run_report(args, config)
+
+    if args.command == "llm-check":
+        code, response = llm_check(config, args.fixture)
+        _print(response)
+        return code
 
     parser.error("unknown command")
     return 2

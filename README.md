@@ -101,6 +101,7 @@ degradation → checkpoint/resume). No LLM is required for the default flow.
 | **Classifier** | HTTP status + main structure → `PageType` | Challenge/blocked first, then detail (ProductGroup/Product) vs listing (results container / ItemList) vs unknown. Nested product data inside a listing never flips the page type. |
 | **Extractor** | PDP HTML → `RawProduct` | JSON‑LD `ProductGroup`/`Product`, `hasVariant`, offers, images, breadcrumbs; HTML tables/`dl` fallback; variant pack-size and availability normalization; alternative/recommendation status. |
 | **Validator** | `RawProduct` → `Product`, `Variant` | Canonical URL + tracking-param removal; product identity; SKU dedupe; price aggregation (Decimal → integer minor units); 12-field status matrix; listing-only fallback for `D2`. |
+| **LLM fallback (optional)** | validated `Product` + local packaging evidence → empty `pack_size` fields | Off by default; selects only among local candidate IDs, then local validation constructs the value; never changes navigation, robots, prices, SKUs, or retry decisions; writes `run_events kind='llm'`. |
 | **Retry / Recovery** | error/interrupt → retry, circuit, degradation, backfill, resume | Exact retry set, 429 `Retry-After` deferral, two-scope counting circuit breaker with half-open probe, D0–D3 reduction, cross-run `pending_backfill`. |
 | **Storage** | records → SQLite | Atomic product+variant+relation+item commit; per-run export snapshots; single-transaction checkpoint + `manifest` file. |
 
@@ -168,6 +169,63 @@ Targets, budget, timeouts, retry parameters, circuit thresholds/cooldowns,
 degradation thresholds, enrichment sample size, database and export paths, and
 robots/UA settings are all centralized. The effective config is stored with the
 `run_id`, so `resume` uses the original snapshot even if the file changed.
+
+### Optional LLM packaging fallback (FR‑23 / AC‑13)
+
+Disabled by default (`llm.enabled: false`); the default crawl remains key-free,
+deterministic, and reproducible. When enabled with `crawl --llm` or
+`llm.enabled: true`, a PDP that is already classified as `DETAIL` and validated
+may ask a model to select packaging evidence **only for empty `pack_size`
+fields**. The request contains a bounded, sanitized set of product name,
+description, and variant names (≤ 2,500 chars, ≤ 8 candidates); it never includes
+headers, cookies, query strings, full HTML, or keys.
+
+- **Providers** (default config): OpenAI primary `gpt-4.1-mini`
+  (`OPENAI_API_KEY`, official `api.openai.com/v1`) and DeepSeek fallback
+  `deepseek-flash` (`DEEPSEEK_API_KEY`, official `api.deepseek.com`), both with
+  JSON mode and `thinking` disabled for DeepSeek. Model names, endpoints, and
+  environment-variable names are configurable. DeepSeek's current official docs
+  list `deepseek-flash` as the model name; verify the model is enabled for your
+  account and run `llm-check` before a full run.
+- **Local validation**: the model returns only `{"selections":["c1"]}` (or an
+  empty list to abstain). Unknown IDs, extra fields, cross-SKU selections,
+  conflicting product/variant values, outer-case quantities, dimensions,
+  concentrations, capacities, and any overwrite are rejected atomically. Accepted
+  values are constructed locally from the cited evidence.
+- **Traceability**: product fields use source `llm_grounded` (or
+  `llm_grounded_variant` when only variant rows can be filled); variant
+  `attributes_json` carries `pack_size_source` and `pack_evidence_sha256`;
+  `run_events kind='llm'` records provider/model/status/candidate count/evidence
+  hash/latency/tokens without prompts, responses, headers, cookies, or keys.
+- **Budget and failure handling**: ≤ 20 HTTP attempts per run, ≤ 60 s cumulative
+  provider wait, ≤ 10 s per call, ≤ 200 output tokens (default), only at D0;
+  missing keys → `skipped_no_key`; 401/403/400 disables that provider for the run;
+  429 honors `Retry-After` and switches; network/5xx/invalid responses switch once;
+  both providers failing keeps the deterministic empty value and the crawl
+  continues. LLM calls never write `request_attempts` or affect site HTTP/circuit
+  counts.
+
+```powershell
+$env:OPENAI_API_KEY = "..."; $env:DEEPSEEK_API_KEY = "..."
+python -m safco_agent llm-check --config config/crawl.yaml
+python -m safco_agent crawl --config config/crawl.yaml --llm
+$env:RUN_LLM_LIVE = "1"; python -m pytest tests/test_llm_live.py -q
+```
+
+**Live P5 comparison** (same two categories, same request bounds, same validation
+and export path): rules-only run `20261128T044033Z-6cc3a5` observed `unit_pack`
+for 71/89 products; LLM-enabled run `20261128T050225Z-564945` observed 74/89,
+with **+3 product fields and +21 variant fields**, **0 overwrites, 0 mis-fills,
+0 cross-SKU leaks**, SQLite and CSV matching row-for-row, and 108 site
+`request_attempts` in both runs. The live comparison used the operator's AX Trust
+gateway (`openai/gpt-oss-120b`, `deepseek-flash`, `thinking.type=disabled`,
+800 output tokens) because official provider keys were absent; this is an explicit
+operator override (`allow_custom_base_url: true`), not the default official
+configuration. In the final rerun the OpenAI attempt was disabled on HTTP 400 and
+all three adopted tasks were completed by `deepseek-flash`. Evidence:
+`runs/p5_comparison.json`; annotations: `tests/fixtures/pack_annotations.json`.
+The default `data/output/` sample remains the no-key, rules-only run; the P5 runs
+are under `runs/p5_rules/` and `runs/p5_llm_on/`.
 
 ---
 
@@ -389,6 +447,9 @@ Each `run_report.json` reports, with explicit denominators:
 - **Field quality**: per requested field — observed, missing, `not_present`, failed,
   `not_attempted` — from the per-run snapshots.
 - **Recommendations**: attempted/found/not_present/failed/not_attempted.
+- **LLM**: enabled/providers/models, tasks, attempts, adopted product/variant
+  fields, rejected reasons, skipped reasons, duration, tokens, and evidence
+  hashes (no prompts, responses, headers, cookies, or keys).
 - **HTTP**: attempts, actual retries/backoffs, outcomes, status codes, phases.
 - **Resilience**: circuit opens, open seconds, half-open probes, degradation level
   transitions and `skipped_levels`, backfill requeued/pending.
@@ -498,9 +559,11 @@ HTTP responses 200, and `pagination_requests = 0`.
   partial; it is visible in the robots/request evidence.
 - **robots fail-closed**: if a host's robots.txt is unreachable, that host's paths
   are stopped and recorded rather than guessed.
-- **LLM is off by default** (FR‑16). A single optional page-classification fallback
-  could be added with fixed inputs/mocked responses; navigation and request
-  authorization remain deterministic.
+- **LLM packaging fallback is optional and off by default** (FR‑23 / AC‑13):
+  it fills only empty `pack_size` fields from local evidence, with atomic local
+  validation and `run_events kind='llm'`; the default key-free path is unchanged.
+  The live P5 evidence used the AX Trust gateway (operator override); official
+  OpenAI/DeepSeek endpoints remain the default configuration.
 - **Prices/stock are observations**, not contractual values; run snapshots preserve
   what was seen at `scraped_at`.
 - **Manifest crash window**: the manifest file is written and fsynced inside the

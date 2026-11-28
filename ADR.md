@@ -1,10 +1,10 @@
 # ADR · Safco 产品目录 Agent 原型架构决策
 
-**版本** v1.8（2026-11-28）　**状态** 规划阶段
+**版本** v1.9（2026-11-28）　**状态** 规划阶段
 
 **依据** [题目 PDF](Take%20Home%20Test%20for%20AI%20team%20(final).pdf) · [实施计划](plan.md) · [产品需求与验收](PRD.md) · [P0 实测报告](p0_check.md)
 
-v1.8 新增 ADR-0020：可选 LLM 分类兜底采用 OpenAI 主 / DeepSeek 备的双 provider，默认关闭；只在详情页规则分类返回 `unknown` 时调用，并增加每轮最多 1 次 shadow audit。默认验收不变。v1.7 按 P0 实测修订：**ADR-0003 由"UI 翻页"改写为"只枚举合规可达列表页（禁止翻页）"**；ADR-0009 标注分页入口永久禁用并在发送边界断言 0 违规；ADR-0011 的 `complete` 改为"合规可达集合已全部入库"；ADR-0012 写入推荐耗时实测（≈7–8 秒/PDP）与抽样策略；复核记录更新为 P0 结论。v1.6 的 ADR-0019（日志）与更早口径在未受影响处保留。下列各项记录原型采用的设计及取舍；标有「P0 复核」的项已完成或已按结论改写。需求编号及通过条件见 PRD；工时与执行顺序见 `plan.md`。
+v1.9 修订 ADR-0020。v1.8 的 `UNKNOWN` 分类兜底和影子审计方案当时尚未实施，本版改用有来源校验的包装补齐，并统一 ADR-0011 的可达覆盖与目录状态口径。其他 P0 决策保持适用。
 
 ## ADR-0001 · 在一个进程内编排分工明确的 Agent
 
@@ -48,11 +48,9 @@ SQLite 用于本地持久化、SQL 查询和断点恢复。默认提交 `product
 
 原设想允许在缺少 SKU 时派生 `variant_key`。本期沿用 `plan.md` §4 的 SKU 唯一约束，避免将易变的展示属性当成身份。若 P0 发现缺 SKU 属于常见模板，再基于稳定的站点标识评估该备选。金额以 `Decimal` 解析，在 SQLite 以整数最小货币单位和币种保存。`NULL`、已确认的空集合、失败及未尝试分别有明确语义。关联 FR-07 至 FR-11，AC-03、AC-04、AC-07。
 
-## ADR-0008 · 默认规则执行，可选单一 LLM 兜底
+## ADR-0008 · 基础路径采用确定性规则
 
-主线默认关闭 LLM。若在机动时间内实现，优先选择分类规则未命中的页面分类；使用裁剪后的公开页面证据、受约束的输出和确定性校验。固定输入加模拟响应用于离线验证，真实调用可用密钥时演示。密钥只由环境变量提供，导航及请求授权由规则决定。
-
-全链路使用模型将增加延迟、成本和不可复现性；在规则失效处尝试可用具体证据展示价值。依据 PDF 第 3–4 页。关联 FR-05、FR-16，NFR-04，AC-01、AC-08。**v1.8 规划见 ADR-0020（已接受，待 P5 实施）**：详情页 `unknown` 单场景 fallback，OpenAI 主 / DeepSeek 备，默认关闭；shadow audit 是唯一例外。
+运行默认无需密钥。页面分类、访问和数据校验由确定性规则控制。操作者可启用单一 LLM 任务补齐包装字段，采用已有的源证据及本地校验。实现决策与真实调用验收见 ADR-0020 与 PRD AC-13。依据 PDF 第 3–4 页。关联 FR-05、FR-16、FR-23，NFR-04，AC-01、AC-13。
 
 ## ADR-0009 · 每条访问路径在发送前接受请求检查
 
@@ -70,13 +68,13 @@ SQLite 同时保存进度和业务记录。列表阶段在一个事务中提交�
 
 先按卡片出现次数对账推广、无效链接与重复引用，再按唯一候选 URL 处理详情与已验证的 canonical 合并。比较站点公布总数时使用同一统计口径，站点未给出总数时记录首尾页和逐页进展。跨分类商品在各自列表计入，主表按当次 canonical 并集计数。
 
-**P0 起 `complete` 定义为"合规可达集合已全部入库或合并且差异已解释"**——合规前提下无法到达末页（ADR-0003）。有缺页、抓取失败、分页受限（`pagination_disallowed`）或未解释差异时标 `partial`，并记录影响范围与 `compliant_coverage` / `total_published` 两个数。样例交付是否满足双分类由 PRD §4 单独判断。固定历史数字易掩盖重复和漏抓。关联 FR-03、FR-04、FR-12、FR-17，AC-02、AC-06。
+`complete` 需要所需分类范围的覆盖证据，以及所有有效引用的入库或验证合并。已知分页受限、缺页或差异未解决时标 `partial`，记录 `pagination_disallowed` 等原因。`compliant_coverage` 衡量已处理的合规可达集合，与 `total_published` 独立。双分类样例及目录覆盖分别按 PRD §4 判断。关联 FR-03、FR-04、FR-12、FR-17，AC-02、AC-06。
 
 ## ADR-0012 · 推荐关系有界尝试，按字段处理新旧观测
 
 在两个分类尝试推荐采集。状态为 `found`（已验证取得关系）、`not_present`（确认无关系）、`failed`（尝试失败或结果无法确认）、`not_attempted`（未尝试）。检测到推荐区却得到零条时抽样复核，暂归无法确认。范围外推荐保留已观察到的链接和来源，范围到链接为止。
 
-规格、图片与推荐各自以观测完整性决定更新。确认完整时可替换相应集合，确认无元素时可写 `[]`；未完成的补齐保留此前有效值及其时间，当前状态另记。这样本次失败不会误清空旧值或抬高本次覆盖。**P0 已复核**：两分类推荐区均 `found`（各 13 条链接），含滚动触发约 **7–8 秒/PDP**；全量 148 个约 **18–20 分钟**。默认只对**抽样 / Top-N** 补齐，其余记 `not_attempted`（原因 `budget` / `degraded`）。关联 FR-06、FR-10、FR-17，AC-03、AC-04。
+规格、图片与推荐各自以观测完整性决定更新。确认完整时可替换相应集合，确认无元素时可写 `[]`；未完成的补齐保留此前有效值及其时间，当前状态另记。这样本次失败不会误清空旧值或抬高本次覆盖。**P0 已复核**：两分类推荐区均 `found`（各 13 条链接），含滚动触发约 **7–8 秒/PDP**；按两分类公布合计 148 个外推约 **18–20 分钟**。默认只对**抽样 / Top-N** 补齐，其余记 `not_attempted`（原因 `budget` / `degraded`）。关联 FR-06、FR-10、FR-17，AC-03、AC-04。
 
 ## ADR-0013 · PDP 主路径与 PLP 分类归属分别保存
 
@@ -131,38 +129,33 @@ SQLite 同时保存进度和业务记录。列表阶段在一个事务中提交�
 
 选择表而非文件，是因为日志必须能与业务数据**在同一事务内对账**——失败计数、熔断阈值复核、报告中的 HTTP 与错误计数都要能从 `request_attempts` 复算一致；文件日志无法事务一致，且需额外解析与轮转才能关联到 `item_id`。SQLite 单文件也便于随 run 交付与离线评审。代价是库体积增长与默认没有开箱可读的文本日志，故设保留期与行数上限，并把文本日志降级为可选辅助。备选：仅用标准库 `logging` 写文件（不可对账、易与数据不一致、轮转与解析成本高）、引入 OTel/Prometheus 等可观测平台（24h 原型属过度工程）、只保留 `run_report.json`（无法定位单条失败）。关联 FR-17、FR-22，NFR-03、NFR-04，AC-02、AC-08、AC-12；字段与枚举以 PRD FR-22 为准。
 
-## ADR-0020 · 可选 LLM 分类兜底采用 OpenAI 主 / DeepSeek 备的双 provider
+## ADR-0020 · LLM 只在有原文证据时补齐包装字段
 
-**状态** 已接受，待实施（P5 机动时间）。
+**状态** 已实施；真实对照已完成（AX Trust 网关，官方 provider key 缺失）。
 
-**背景**：ADR-0008 与 PRD FR-16 允许在主线稳定后增加一个 LLM 兜底场景，用于分类规则未命中的页面类型判定；用户要求真正接入 OpenAI 与 DeepSeek API，同时不破坏导航、robots、分页和熔断的确定性。默认运行仍必须无密钥、可复现。
+**动机与取舍**　当前运行的 89 个商品有 26 个缺少包装字段，其中包括页面文字含包装信息的商品。将模型用于规则之后的语义选择，可直接增加题目字段的覆盖。简单且无歧义的词序和缩写由规则处理。v1.8 计划的页面分类与影子审计能检验连通性，但已分类成功的样本不会改善输出。规格缺失或动态推荐容器空白时没有可用证据，继续按现有机制记录。依据 [合规运行报告](data/output/run_report.json)。
 
-**决策**：
+**输入与输出约定**
 
-1. **单一场景**：用于恢复判定的 LLM 调用只对详情页规则分类返回 `PageType.UNKNOWN` 的页面发生，裁定 `detail` / `listing` / `unknown`。**shadow audit 是唯一显式例外**：只对规则已成功分类的首个详情页做评估，每轮最多 1 个逻辑样本，不改变 page_type、抽取或入库。不做字段抽取、不做主分类器、不让 LLM 参与 URL 发现、导航、robots、分页、请求授权、熔断阈值或字段值生成。
-2. **双 provider**：OpenAI 主、DeepSeek 备，均使用 OpenAI-compatible `POST /chat/completions`；复用现有 `httpx`，不新增 `openai` SDK 或依赖。`base_url`、`model` 配置化；密钥固定从 `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` 读取；如保留 `api_key_env` 字段，仅允许这两个名称，加载时拒绝其他值。密钥绝不进入配置快照、日志、报告、夹具或样例，也不得写入 `base_url` / `model` 等任何配置字段。
-3. **最小证据**：只发送 HTTP 状态、URL path、title、h1 和去 `script/style` 后的可见文本（≤ `max_prompt_chars`，默认 6000 字符）；不发送 header、Cookie、query、整页 HTML。页面文本视为不可信数据，prompt 明确要求忽略其中指令；LLM 无工具，不能触发请求或改变导航。
-4. **确定性校验**：输出经 Pydantic 校验（`label`、`confidence`、`evidence_quote`、`reason`）；`evidence_quote` 必须能在输入中定位，`confidence` ≥ `min_confidence`（默认 0.8）。仅接受 `detail`；`listing` / `unknown` 保持原 `unexpected_page_type:unknown` 失败路径。抽取后仍走现有 `validate_product()`，LLM 不能绕过字段校验。
-5. **失败回退**：主 provider 401/403/400 → 本 run 禁用；429 → 按 `Retry-After` 冷却（≤60s）；5xx/timeout/connect → 连续 3 次失败本 run 禁用；解析/校验失败最多 repair 1 次，仍失败切备；rescue 的连续无效输出计入 provider 失败计数，audit 的无效输出不计入、不触发 provider 禁用；两家都失败 → 保持 `UNKNOWN`，run 继续。LLM 失败不得阻断 crawl。
-6. **预算与降级**：`max_calls_per_run`（默认 20）、`max_total_seconds`（默认 60）、单次 `timeout_seconds`（默认 10）、`max_output_tokens`（默认 200）；降级级别 > `max_degradation_level`（默认 1）或 `max_calls_per_run` / `max_total_seconds` 任一剩余 ≤20% 时跳过。审计样本计入调用数与总时长，不额外占用独立预算。
-7. **日志**：`run_events kind='llm'` 是 LLM 事实的唯一写入源（provider、状态、标签、置信度、延迟、token、失败原因、`evidence_sha256`），`run_report.json` 的 `llm` 汇总只从这些事件派生；不写 `request_attempts`，避免污染 FR-22 / AC-12 的 HTTP 计数分母；不记录 prompt 全文、页面正文、header 或密钥。审计事件使用 `audit_agree` / `audit_disagree` / `audit_invalid` / `audit_error` / `audit_skipped`。
-8. **Shadow audit**：规则成功分类为 `detail` / `listing` 后，在 D0 取第 1 个详情页，把同样 evidence 发给 LLM；只有合法且达到阈值的 verdict 才产生 `audit_agree` / `audit_disagree`，其余记 `audit_invalid` / `audit_error` / `audit_skipped`。审计不改变 page_type、抽取或入库；`audit_sample_per_run` 仅接受 0 或 1（默认 1，>1 拒绝或钳制），设 0 关闭。审计的 provider / repair / fallback HTTP 尝试计入 `max_calls_per_run` / `max_total_seconds`，但审计失败不触发 provider 禁用。用途是每轮最多 1 个逻辑审计样本，验证链路并积累规则/LLM 一致率，为未来是否升级提供证据。
-9. **默认关闭**：`llm.enabled: false`。AC-01～AC-12 不依赖 LLM；启用后才适用 FR-23 / AC-13。旧 run 的 `llm` 配置快照仍可加载（新增字段全部有默认值，旧 `provider` 字段忽略）；`audit_sample_per_run > 1` 在配置校验时拒绝或钳制到 1。
+- 接在已通过商品校验的详情流程上，提交事务之前执行。只针对空的 `pack_size`、D0、存在相关包装证据时调用。每个请求最多处理一个 PDP，输入最多八个待补字段及合计 2,500 字符的公开文案/上下文。由本地程序给证据、商品组和变体分配短 ID，保留 SKU 关联和原文位置于本地。
+- 输出为严格的 `{"selections":["c1"]}` 对象，空列表表示弃权。候选必须属本批、对应同一商品组或 SKU、含可定位的显式正整数与允许单位、无互斥或冲突；本地按原文构造值，拒绝额外字段、未知 ID、尺寸/浓度、容量描述、配件容纳数量或跨 SKU 归并。合法的包装层级保留其原单位，禁止无证据换算和把外箱内容当作已确认的销售包装。仅填空值，并记录 `llm_grounded` 和证据 ID / 哈希。商品字段沿用字段来源记录，变体通过 SKU 关联运行事件。组和变体一致性按计划 §3 处理。
+- 页面文案作为不可信数据，模型无工具权限。发送内容不含整页 HTML、Cookie、请求头、URL 参数或凭据。模型无法改变导航、robots、分页、原价格/SKU 或重试熔断。规则命中、不可获取的页面及未启用时跳过外部调用。
 
-**取舍**：
+**供应商与限额**
 
-- 选页面分类而不是字段抽取：P0 已确认规格块不存在（`specifications_null_rate = 1.0`），让 LLM 从无规格页面抽取规格会制造数据；分类输入/输出最小，失败可完全回退，测试成本最低。
-- 选 fallback 而不是主分类器：当前 4/4 样例规则命中，主分类器增加 148 次调用、延迟和非确定性，收益为 0；如果未来规则 miss 率上升，用 shadow audit 的一致率数据再决定。
-- 选 OpenAI-compatible 单客户端而不是两套 SDK：DeepSeek 兼容 Chat Completions，复用 `httpx` 可少一个依赖和一套重试逻辑；代价是需处理两家 JSON mode / 参数差异，由本地校验、repair 和切备覆盖。
-- 不复用 `retry.py` 的网站退避 / 熔断：LLM 是独立故障域；混用会让「一次 URL 终态计 1 次」的熔断语义变模糊。
-- 选 shadow audit 而不是每次详情都调用：audit 每轮 1 次，成本可忽略，能证明链路真实可用且不改变行为；全量调用则成本 / 延迟不可接受。
+| Provider | 默认可配置模型 | 官方端点与请求参数 |
+| --- | --- | --- |
+| OpenAI（主） | `gpt-4.1-mini` | `https://api.openai.com/v1/chat/completions`，`max_completion_tokens`。 |
+| DeepSeek（备或独立） | `deepseek-flash` | `https://api.deepseek.com/chat/completions`，`max_tokens`，`thinking.type=disabled`。 |
 
-**后果**：启用且存在合格审计样本、预算允许时，每轮最多 1 个逻辑审计样本（可能产生 1–2 次 HTTP 尝试，含 repair）；不保证每轮一定调用。UNKNOWN 页最多 20 次兜底调用。LLM 失败只影响该页是否恢复，不影响已有成功记录。默认关闭时行为与 v1.7 完全一致。若未来增加字段抽取 fallback，必须先修订 FR-16 / FR-23 的「单一场景」限制，并新增逐字段 evidence span 校验与独立 ADR。
+复用 `httpx` 的非流式 JSON mode（`response_format.type=json_object`），提示显式要求 JSON 并提供最短示例，本地再做严格校验。只允许各自官方 HTTPS 端点，关闭重定向，从 `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` 分别取密钥。模型名可配置，实施时验证实际账户可用性并记录返回模型。接口依据 [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)、[GPT-4.1 mini](https://developers.openai.com/api/docs/models/gpt-4.1-mini)、[DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 与 [DeepSeek JSON Output](https://api-docs.deepseek.com/guides/json_mode/)。
 
-关联 FR-16、FR-23、NFR-04、NFR-12、AC-13；实施计划见 [`plan.md`](plan.md) §3「可选 LLM 分类兜底」。
+OpenAI 无凭据时直接启用已配置的 DeepSeek；两家无凭据时继续规则流程并标 `skipped_no_key`。鉴权或配置错误时在本轮禁用该 provider；429 遵守 `Retry-After`，当前任务可直接切备，避免阻塞等待。网络错误、超时、5xx、截断、空白或无效响应可切备一次。结构有效的弃权为正常结果，无需二次询问。每任务每 provider 至多一次 HTTP 尝试。每个 `run_id` 最多 20 次 HTTP 尝试，累计 provider 等待最多 60 秒，单次端到端超时取 10 秒、模型剩余预算和运行截止时间的最小值；每次至多 200 输出 token。启用状态和非敏感配置入快照，续跑继承已计入的尝试；旧快照默认关闭。
+
+**可观测性与上线证据**　`run_events kind='llm'` 记录尝试、结果、provider/模型、候选数、已采纳或拒绝的原因、哈希、时延及 token（可得时）。尝试在发送前记账，确保续跑预算可复算。采纳统计只计已提交并可在运行快照中对账的字段。`run_report.json.llm` 从事件聚合，站点请求和熔断计数独立。日志、快照、报告无密钥、请求或响应正文。验收使用固定样本跑规则、mock 故障和真实 provider；以至少一个实际落地、人工核对正确的补齐证明效果。参见 FR-16、FR-23、NFR-12、AC-13。
 
 ## 复核记录
 
-**P0 已完成**（2026-11-28 10:15–10:40 +08:00，证据见 [`p0_check.md`](p0_check.md)）。结论：ADR-0002（JSON-LD 一级）、ADR-0004（HTTP 详情可用）、ADR-0009（请求检查）**成立**；**ADR-0003 的"UI 点击翻页"被证伪**，已改写为"只枚举合规可达列表页"；ADR-0011 的 `complete` 已按合规可达集合重写；ADR-0012 已取得推荐耗时实测（≈7–8 秒/PDP）。**ADR-0017/0018 的阈值未校准**——本次 P0 未观测到失败样本，保留默认值，待有真实失败分布再调。站点事实触发变更时，记录受影响的决策与验收项，并保留原判断的背景。
+**P0 已完成**（2026-11-28 10:15–10:40 +08:00，证据见 [`p0_check.md`](p0_check.md)）。结论：ADR-0002（JSON-LD 一级）、ADR-0004（HTTP 详情可用）、ADR-0009（请求检查）**成立**；**ADR-0003 的"UI 点击翻页"被证伪**，已改写为"只枚举合规可达列表页"；ADR-0011 区分可达集合处理比例与目录状态；ADR-0012 已取得推荐耗时实测（≈7–8 秒/PDP）。**ADR-0017/0018 的阈值未校准**——本次 P0 未观测到失败样本，保留默认值，待有真实失败分布再调。站点事实触发变更时，记录受影响的决策与验收项，并保留原判断的背景。
 
-**v1.8 待复核**：ADR-0020 为规划决策，尚未实施；P5 完成后需补充离线 mock 证据、`llm-check` 真实调用结果与 AC-13 验收记录。默认关闭时不影响既有 P0 结论。
+**v1.9 复核（2026-11-28）**　ADR-0020 已实现：`safco_agent/llm.py` + 编排接入；离线 20 个 mock 用例与 1 个 live 用例通过。真实对照 run `20261128T050225Z-564945` 相对规则基线 `20261128T044033Z-6cc3a5` 新增 **3 个商品字段 / 21 个变体字段**，**0 覆盖 / 0 误填 / 0 跨 SKU**；SQLite 与 CSV 逐行一致；两组站点 `request_attempts` 均为 108。最终复跑中 OpenAI 首次 HTTP 400 后按策略禁用，3 个采纳任务均由 `deepseek-flash` 完成；因官方 `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` 缺失，真实调用经操作者 AX Trust 网关（`openai/gpt-oss-120b`、`deepseek-flash`，`thinking.type=disabled`，`max_output_tokens=800`，`allow_custom_base_url: true`）；默认配置仍为官方端点、默认关闭。证据：`runs/p5_comparison.json`、`tests/fixtures/pack_annotations.json`。AC-13 记为「网关托管模型真实调用」，非厂商直连。
