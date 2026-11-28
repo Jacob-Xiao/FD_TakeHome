@@ -1,0 +1,118 @@
+"""Configuration (FR-01, ADR-0016): one YAML snapshot controls the run."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, Field
+
+
+class RunSettings(BaseModel):
+    output_dir: str = "data/output"
+    db_path: str = "data/safco.db"
+    run_budget_seconds: float = 5400.0
+    max_pages_per_category: int = 20
+    max_items_per_category: int = 250
+    request_timeout_seconds: float = 30.0
+    browser_timeout_seconds: float = 90.0
+    user_agent: str = "SafcoCatalogAgent/0.1 (+take-home prototype; polite crawler)"
+    seed: int = 20261128
+
+
+class HttpSettings(BaseModel):
+    rate_limit_per_host_per_second: float = 1.0
+    max_attempts: int = 3
+    backoff_base_seconds: float = 1.0
+    backoff_cap_seconds: float = 8.0
+    jitter_ratio: float = 0.25
+    retry_after_cap_seconds: float = 60.0
+
+
+class CircuitSettings(BaseModel):
+    category_failure_threshold: int = 5
+    host_failure_threshold: int = 10
+    category_cooldown_seconds: float = 300.0
+    host_cooldown_seconds: float = 600.0
+    cooldown_cap_seconds: float = 1800.0
+    multiplier_cap: int = 16
+    probe_lease_seconds: float = 60.0
+
+
+class DegradationSettings(BaseModel):
+    d1_remaining_budget_ratio: float = 0.5
+    d1_completion_ratio: float = 0.4
+    d2_failure_rate: float = 0.5
+    d2_min_detail_requests: int = 10
+    d3_remaining_budget_ratio: float = 0.2
+    hysteresis_evaluations: int = 3
+    backfill_max_per_round: int = 50
+    backfill_max_per_item: int = 2
+
+
+class EnrichmentSettings(BaseModel):
+    enabled: bool = True
+    recommendations: bool = True
+    sample_per_category: int = 2
+    page_wait_ms: int = 6000
+    scroll_wait_ms: int = 2500
+
+
+class CategoryConfig(BaseModel):
+    name: str
+    url: str
+
+
+class LlmSettings(BaseModel):
+    enabled: bool = False
+    provider: str = "none"
+
+
+class CrawlConfig(BaseModel):
+    run: RunSettings = Field(default_factory=RunSettings)
+    http: HttpSettings = Field(default_factory=HttpSettings)
+    circuit: CircuitSettings = Field(default_factory=CircuitSettings)
+    degradation: DegradationSettings = Field(default_factory=DegradationSettings)
+    enrichment: EnrichmentSettings = Field(default_factory=EnrichmentSettings)
+    llm: LlmSettings = Field(default_factory=LlmSettings)
+    categories: list[CategoryConfig]
+    strategy: Literal["auto", "playwright", "api"] = "auto"
+    respect_robots: bool = True
+    project_root: str = "."
+
+    def db_file(self) -> Path:
+        return self._resolve(self.run.db_path)
+
+    def output_path(self) -> Path:
+        return self._resolve(self.run.output_dir)
+
+    def _resolve(self, value: str) -> Path:
+        path = Path(value)
+        if path.is_absolute():
+            return path
+        return (Path(self.project_root) / path).resolve()
+
+    def snapshot(self) -> dict:
+        data = self.model_dump(mode="json")
+        data.pop("project_root", None)
+        return data
+
+
+def load_config(path: str | Path) -> CrawlConfig:
+    path = Path(path)
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    root = path.resolve().parent.parent if path.parent.name == "config" else path.resolve().parent
+    raw.setdefault("project_root", str(root))
+    return CrawlConfig.model_validate(raw)
+
+
+DEFAULT_CONFIG = {
+    "categories": [
+        {"name": "Dental Exam Gloves", "url": "https://www.safcodental.com/catalog/gloves"},
+        {
+            "name": "Sutures & Surgical Products",
+            "url": "https://www.safcodental.com/catalog/sutures-surgical-products",
+        },
+    ]
+}
