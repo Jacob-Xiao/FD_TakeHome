@@ -22,10 +22,10 @@ degradation → checkpoint/resume). No LLM is required for the default flow.
 ## 1. Architecture overview
 
 ```
-                 ┌─────────────────────────────────────────────────────────────┐
-                 │                     Orchestrator                            │
-                 │  run_id · config snapshot · deadline · reducer · checkpoint │
-                 └───────┬───────────────┬───────────────────┬─────────────────┘
+                 ┌──────────────────────────────────────────────────────────────┐
+                 │                     Orchestrator                             │
+                 │  run_id · config snapshot · deadline · reducer · checkpoint  │
+                 └───────┬───────────────┬───────────────────┬──────────────────┘
                          │               │                   │
              ┌───────────▼──────┐  ┌─────▼─────────┐  ┌──────▼─────────────┐
              │   Navigator      │  │  Classifier   │  │  Retry / Recovery  │
