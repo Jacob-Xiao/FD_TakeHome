@@ -10,8 +10,11 @@ The prototype prioritizes: a **runnable slice**, **verifiable coverage**, **hone
 failure states**, and a **production path** (retry → circuit breaker → run-level
 degradation → checkpoint/resume). No LLM is required for the default flow.
 
-> Verified live run: `run_id = 20261128T010507Z-9d3955` — **148 products, 810 variants,
-> both categories complete** (Gloves 92 items / 8 pages; Sutures 56 / 5 pages).
+> Verified live run: `run_id = 20261128T040307Z-284238` — **89 products, 553 variants**.
+> Both categories are `partial` with `pagination_disallowed` (P0: only compliant first
+> pages are reachable — Gloves **39/92**, Sutures **50/56**). `compliant_coverage = 1.0`
+> is measured against the compliant-reachable set (39/39 and 50/50), not the published
+> totals; the compliant share of published products is 39/92 and 50/56.
 > See `data/output/run_report.json` for the machine-readable record.
 
 ---
@@ -28,7 +31,7 @@ degradation → checkpoint/resume). No LLM is required for the default flow.
              │   Navigator      │  │  Classifier   │  │  Retry / Recovery  │
              │ sitemap discovery│  │ listing/detail│  │ retry, 429 defer,  │
              │ Playwright PLP   │  │ blocked/chall.│  │ circuit, D0–D3,    │
-             │ Next pagination  │  └─────┬─────────┘  │ backfill, resume   │
+             │ first pages only │  └─────┬─────────┘  │ backfill, resume   │
              └───────────┬──────┘        │            └──────┬─────────────┘
                          │ ProductRef    │                   │
                  ┌───────▼───────────────▼───────────────────▼──────────────┐
@@ -57,21 +60,21 @@ degradation → checkpoint/resume). No LLM is required for the default flow.
 
 | Observation | Consequence |
 | --- | --- |
-| Magento 2 / Hyvä storefront; category PLPs are rendered by Algolia InstantSearch (`#instant-search-results-container`, `ais-Hits-item`, 12 results/page). | Listing needs a browser; cards must be distinguished from promo/empty tiles. |
-| Server HTML contains a JSON‑LD `ItemList`, but only ~15 items — not the full category. | JSON‑LD on the PLP is used as a cross-check, not as the enumeration source. |
-| `robots.txt` has `Disallow: /*?page=` and `Disallow: /*?p=`. A standards-compliant matcher blocks `?page=2`. | On the **site host**, the crawler never requests a `?page=` URL. It clicks the site's own **Next** control (which only issues an XHR) and blocks any disallowed request at both the HTTP and browser-route layers. The API fallback paginates Algolia's separate host (robots.txt 404 ⇒ unrestricted) with the page's embedded public search key. |
-| Clicking Next changes the URL via `history.pushState` and issues `POST /1/indexes/*/queries` to `*.algolia.net`; the Algolia data host returns **404 for `/robots.txt`** (no restrictions). | UI pagination is the primary path, with a guarded browser route. The public Algolia query API (key embedded in the page) is a deterministic fallback when Chromium is unavailable. |
-| PDPs expose `ProductGroup` + `hasVariant` + per-variant `offers.price/priceCurrency/availability` + `brand` + category path + `BreadcrumbList`. | Extraction is JSON‑LD first; HTML is the secondary source. |
-| PDP specs area (`#product-details`) is a client-side placeholder; recommendation widgets (`relatedProducts`, `trendItems`, `frequentlyBoughtTogether`) are injected by JS. | Specs/recommendations are sampled with a bounded browser enrichment; unsampled items are recorded as `not_attempted`, never fabricated. |
-| Published totals are visible in the UI: “Items 1–12 of 92” / “of 56”; Algolia reports `nbHits` and `nbPages`. | Coverage is reconciled against published totals, page ranges, and last-page evidence. |
+| Magento 2 / Hyvä storefront; category PLPs are client-rendered by Algolia InstantSearch; server HTML has **0** `/product/` anchors but a JSON-LD `#itemlist` with exactly 12 products. | Enumerate from the **authoritative server JSON-LD**, not from the DOM. |
+| Browser grid shows **13** `/product/` anchors = 12 products + `/product/clearance-item`; the DOM promo container sits outside `#instant-search-results-container`. | Count the render cross-check from the results + promo containers; never ingest the promo card. |
+| `robots.txt` has `Disallow: /*?page=` and `/*?p=`. P0 proved Next is `<a href="?page=2">` and performs a **full navigation** to that disallowed URL. `/catalog/.../page/2` and `/p/2` are 404; `?p=2` / `?product_list_limit=all` return an unreliable 15-item set. | **Pagination is permanently disabled.** The crawler only loads query-free parent/subcategory first pages and hard-blocks pagination URLs before any send. |
+| Published totals: `1-12 of 92` (Gloves) and `1-12 of 56` (Sutures); Gloves subcategories total 94 (2 cross-subcategory duplicates), Sutures 56. | Report `total_published`, the compliant reachable set, and `compliant_coverage`; both targets remain `partial` with `pagination_disallowed`. |
+| PDPs expose `ProductGroup` + `hasVariant` + per-variant offers/brand/category + `BreadcrumbList`; no specs table exists. | JSON-LD-first extraction; specs are opportunistic and `specifications_null_rate` is reported. |
+| Recommendation widgets are JS-rendered; P0 measured **≈7–8 s/PDP** with six scroll steps and found 13 links. | Sample/Top-N enrichment only; unenriched products are `not_attempted`, never fabricated. |
 
 ---
 
 ## 2. Why this approach
 
-- **Browser only where the browser is required.** Listing is dynamic and needs
-  pagination through the site's own control; detail pages are complete in the
-  server response, so 148 PDPs were fetched with `httpx` at 1 request/second.
+- **Browser only where the browser is required.** Listing loads only the parent
+  and subcategory **first pages** (Next is robots-disallowed); detail pages are
+  complete in the server response, so 89 PDPs were fetched with `httpx` at
+  1 request/second.
 - **One policy layer.** Every HTTP path (discovery, listing API, PDP) goes through
   `FetchClient`: robots check → rate limit → retry → circuit preflight. Browser
   navigations and sub-requests go through a Playwright route handler using the same
@@ -94,7 +97,7 @@ degradation → checkpoint/resume). No LLM is required for the default flow.
 | Agent | Input → Output | Key behavior |
 | --- | --- | --- |
 | **Orchestrator** | `CrawlConfig` → `RunReport` | Owns `run_id`, config snapshot, monotonic deadline, unique degradation reducer; schedules discovery, enumeration, detail, backfill, checkpoint, export. |
-| **Navigator** | public sitemap / PLP → `Category`, `ProductRef` | Sitemap discovery; Playwright pagination with Next-click progress verification; records page ranges, published totals, Algolia page state, robots decisions; bounded browser enrichment. |
+| **Navigator** | public sitemap / PLP → `Category`, `ProductRef` | Sitemap discovery; **query-free parent + subcategory first pages only** (Next permanently disabled); authoritative JSON-LD `#itemlist` with DOM promo cross-check; server-HTML fallback (`strategy=server`); bounded enrichment. |
 | **Classifier** | HTTP status + main structure → `PageType` | Challenge/blocked first, then detail (ProductGroup/Product) vs listing (results container / ItemList) vs unknown. Nested product data inside a listing never flips the page type. |
 | **Extractor** | PDP HTML → `RawProduct` | JSON‑LD `ProductGroup`/`Product`, `hasVariant`, offers, images, breadcrumbs; HTML tables/`dl` fallback; variant pack-size and availability normalization; alternative/recommendation status. |
 | **Validator** | `RawProduct` → `Product`, `Variant` | Canonical URL + tracking-param removal; product identity; SKU dedupe; price aggregation (Decimal → integer minor units); 12-field status matrix; listing-only fallback for `D2`. |
@@ -136,6 +139,10 @@ python -m safco_agent resume --run-id RUN_ID --config config/crawl.yaml
 # Re-export an existing run without crawling
 python -m safco_agent export --run-id RUN_ID --config config/crawl.yaml
 
+# Read-only authoritative logs (JSONL) and a DB summary
+python -m safco_agent logs --run-id RUN_ID --db data/safco.db --phase detail
+python -m safco_agent report --run-id RUN_ID --db data/safco.db
+
 # Discovery-only full-site task plan (173 categories / 3,980 product URLs)
 python -m safco_agent plan --config config/crawl.yaml
 ```
@@ -146,11 +153,12 @@ python -m safco_agent plan --config config/crawl.yaml
 
 ```bash
 python -m safco_agent crawl --config config/crawl.yaml \
-  --max-pages 2 --max-items 20 --budget 600 --strategy api --no-enrichment
+  --max-pages 2 --max-items 20 --budget 600 --strategy server --no-enrichment
 ```
 
-- `--strategy auto|playwright|api` — `auto` uses Playwright and falls back to the
-  public Algolia query API. `api` avoids Chromium entirely.
+- `--strategy auto|playwright|server` — `auto` uses Playwright first and falls
+  back to server HTML + JSON-LD. `server` avoids Chromium entirely. Direct
+  Algolia index queries are deliberately not implemented (P0 rejected them).
 - `--no-enrichment` — skip the sampled specs/recommendation browser pass.
 - `--db` / `--output` — relocate the database/sample directories.
 
@@ -172,7 +180,7 @@ All files are written to `data/output/` for the **same run**:
 | `products.csv` | One row per canonical product. 21 columns. |
 | `variants.csv` | One row per `(product_id, variant_sku)`. |
 | `product_categories.csv` | `product_id` ↔ target category, with PLP page/position. |
-| `run_report.json` | Coverage, field quality, HTTP/retry, circuit, degradation, robots, backfill, full-site plan, limitations. |
+| `run_report.json` | Coverage (`compliant_total`, `compliant_coverage`, `total_published`, `pagination_disallowed`), field quality (`specifications_null_rate`), HTTP/retry, circuit, degradation, robots, backfill, compliance, full-site plan, logging, limitations. |
 | `site_plan.json` | Full-site task counts, timing/cost estimate, assumptions. |
 | `site_plan_discovery.json` | Discovery-only plan produced by `safco-agent plan` (all 173 category URLs + estimates). |
 | `manifest_<run_id>_<checkpoint>.json` | Per-item terminal state, reasons, attempts, `target_ref`, scrubbed URL. A unique file is written per checkpoint; the latest path/hash is recorded in SQLite. |
@@ -215,8 +223,11 @@ image_url, attributes_json, source`
 - CSV text cells beginning with `=`, `+`, `-`, `@`, tab, or CR are prefixed with
   `'` to prevent spreadsheet formula execution; SQLite keeps the raw value.
 - `run_report.json` is the authority for completion, reasons, denominators, and
-  provenance. Category `complete` means: last page confirmed, all valid refs
-  stored or verified-merged, no unexplained coverage gap.
+  provenance. Category `complete` means: the **compliant reachable set** (parent +
+  subcategory first pages) is fully stored or verified-merged and no unexplained
+  gap remains. A category constrained by pagination is necessarily `partial` with
+  `pagination_disallowed`; the report still gives `compliant_coverage` and
+  `total_published`.
 
 ### Trace example (verified run)
 
@@ -303,13 +314,16 @@ pause state, not a downgrade.
 - HTTP: every URL is checked before sending.
 - Browser: a Playwright route handler checks every request and aborts disallowed
   ones; the report includes allowed/denied counts and examples.
-- On the site host, the crawler never requests `?page=`; the Algolia fallback uses that API's own `page` parameter on a different host (robots.txt 404). Next-click progress is verified via the
-  visible range text and the Algolia `page/nbPages` response, and recorded in
-  `request_attempts` (`phase=listing`).
+- **Pagination is permanently disabled.** The navigator never clicks Next;
+  `is_pagination_url` hard-blocks `?page=`, `?p=`, and `?product_list_limit=`
+  before any HTTP send and inside the browser route handler. The verified run
+  records `compliance.pagination_requests = 0`.
+- Listing only loads query-free parent/subcategory first pages. The report records
+  `compliant_total`, `compliant_coverage`, `total_published`, and the
+  `pagination_disallowed` reason per category.
 - Rate limit: 1 active request/second/host, single serial browser. Browser
-  subresources are robots-checked and recorded in the robots evidence; the HTTP
-  totals in the report cover policy-layer requests, while active listing actions
-  are logged separately (15 in the verified run).
+  subresources are robots-checked and recorded in the robots evidence; HTTP totals
+  cover policy-layer requests (16 listing actions in the verified run).
 
 ---
 
@@ -321,26 +335,28 @@ pause state, not a downgrade.
 | --- | --- |
 | Categories discovered | **173** |
 | Product URLs in sitemap | **3,980** |
-| Target category items | 148 (92 + 56) |
-| Detail requests | 148 (all 200) |
-| Measured detail latency | **0.995 s/request** |
-| Sampled browser enrichment | **9.69 s/product** |
-| Listing overview | 8 + 5 pages, last-page evidence reached |
+| Target category items | 89 compliant (39 + 50) |
+| Published totals | 92 (Gloves) / 56 (Sutures) |
+| Detail requests | 89 (all 200) |
+| Measured detail latency | **0.991 s/request** |
+| Sampled browser enrichment | **8.08 s/product** phase elapsed (per-request avg 7.60 s; 4 found, 13 links each) |
+| Listing overview | 7 + 9 first pages (parent + subcategories), no Next |
 
 ### Estimate (same discovery/scheduling path)
 
 | Segment | Requests | Hours |
 | --- | ---: | ---: |
-| Listing (≈12 cards/page + category page loads) | 505 | 0.14 |
+| Listing (one first page per discovered category) | 173 | 0.05 |
 | HTTP detail (1 req/s + measured latency) | 3,980 | 1.11 |
-| Browser enrichment (default sample: 2/category) | 346 | ≈0.93 |
-| **Expected total (sampled enrichment)** | — | **≈2.18 h** (range 1.52–2.83 h) |
-| Browser enrichment (exhaustive, upper bound) | 3,980 | ≈10.72 |
-| **Upper-bound total (exhaustive enrichment)** | — | **≈11.96 h** (range 8.37–15.55 h) |
+| Browser enrichment (default sample: 2/category) | 346 | ≈0.78 |
+| **Expected total (sampled enrichment)** | — | **≈1.93 h** (range 1.35–2.51 h) |
+| Browser enrichment (exhaustive, upper bound) | 3,980 | ≈8.93 |
+| **Upper-bound total (exhaustive enrichment)** | — | **≈10.09 h** (range 7.06–13.11 h) |
 
-Assumptions: 1 req/s per host, listing page size 12, detail latency scaled from
-this run, enrichment optional, cost **$0.10/hour** container (sampled run ≈$0.22;
-exhaustive-enrichment upper bound ≈$1.20, range $0.84–1.56). The `site_plan.json` records all assumptions; timings should be
+Assumptions: 1 req/s per host, **no pagination** (one first page per discovered
+category), detail latency scaled from this run, enrichment optional, cost
+**$0.10/hour** container (sampled ≈$0.19; exhaustive-enrichment upper bound
+≈$1.01). The `site_plan.json` records all assumptions; timings should be
 re-measured per environment.
 
 ### Production evolution
@@ -366,8 +382,10 @@ Each `run_report.json` reports, with explicit denominators:
 
 - **Coverage**: published total, pages visited/range, raw cards, valid cards, promo
   cards, invalid links, unique refs, duplicate refs, details ok/failed/merged, last
-  page evidence, and `complete`/`partial` reasons (`circuit_open`, `degraded`,
-  `blocked`, `deferred`, `pending_backfill`, `page_missing`, `failed`).
+  page evidence, `compliant_total`/`compliant_coverage`, `total_published`, and
+  `complete`/`partial` reasons (`pagination_disallowed`, `circuit_open`,
+  `degraded`, `blocked`, `deferred`, `pending_backfill`, `page_missing`,
+  `failed`).
 - **Field quality**: per requested field — observed, missing, `not_present`, failed,
   `not_attempted` — from the per-run snapshots.
 - **Recommendations**: attempted/found/not_present/failed/not_attempted.
@@ -379,24 +397,79 @@ Each `run_report.json` reports, with explicit denominators:
   snapshot.
 - **Drift**: compare the current report with the previous comparable successful run
   (published totals, unique refs, field coverage); keep examples + URLs for
-  anomalies. Historical counts (92/56/148) are treated only as drift hints.
+  anomalies. Historical published totals (92/56) are treated only as drift hints;
+  compliant reachable totals are 39/50.
 
 ### Verified field coverage (this run)
 
 | Field | Observed | Missing | Not present | Failed | Not attempted |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| product_name | 148 | 0 | 0 | 0 | 0 |
-| brand | 148 | 0 | 0 | 0 | 0 |
-| sku | 148 | 0 | 0 | 0 | 0 |
-| category_hierarchy | 148 | 0 | 0 | 0 | 0 |
-| product_url | 148 | 0 | 0 | 0 | 0 |
-| price | 148 | 0 | 0 | 0 | 0 |
-| unit_pack | 118 | 30 | 0 | 0 | 0 |
-| availability | 148 | 0 | 0 | 0 | 0 |
-| description | 148 | 0 | 0 | 0 | 0 |
-| specifications | 0 | 0 | 148 | 0 | 0 |
-| images | 148 | 0 | 0 | 0 | 0 |
-| alternatives | 0 | 0 | 0 | 4 | 144 |
+| product_name | 89 | 0 | 0 | 0 | 0 |
+| brand | 89 | 0 | 0 | 0 | 0 |
+| sku | 89 | 0 | 0 | 0 | 0 |
+| category_hierarchy | 89 | 0 | 0 | 0 | 0 |
+| product_url | 89 | 0 | 0 | 0 | 0 |
+| price | 89 | 0 | 0 | 0 | 0 |
+| unit_pack | 63 | 26 | 0 | 0 | 0 |
+| availability | 89 | 0 | 0 | 0 | 0 |
+| description | 89 | 0 | 0 | 0 | 0 |
+| specifications | 0 | 0 | 89 | 0 | 0 |
+| images | 89 | 0 | 0 | 0 | 0 |
+| alternatives | 4 | 0 | 0 | 0 | 85 |
+
+`specifications_null_rate = 1.0` (P0 confirmed there is no server-rendered spec
+block); recommendations are sampled 2/category and all 4 samples returned
+`found` with 13 links each (≈7.6 s average).
+
+### Logging and observability (FR-22 / AC-12)
+
+Logging has four layers with explicit authority:
+
+| Layer | Store | Contents | Authority |
+| --- | --- | --- | --- |
+| L1 request attempts | `request_attempts` table | one row per HTTP attempt: `run_id`, `item_id`, `category_id`, `phase`, `url_scrubbed`, `attempt`, `status_code`, `outcome`, `reason`, `delay_ms`, `duration_ms`, `created_at` | **authoritative** |
+| L2 run events | `run_events` table | state transitions: `kind` (`phase`/`circuit`/`degradation`/`backfill`/`llm`), `category_id`, `scope`, `url_scrubbed`, `status`, `reason`, bounded `payload_json` | **authoritative** |
+| L3 report | `run_report.json` | coverage, field quality, HTTP, circuit, degradation, robots, reasons, backfill, site plan, logging, limitations | **authoritative deliverable** |
+| L4 console/text | stdout JSON summary; optional `runs/<run_id>/logs/crawl.log` | human/collection channel | **auxiliary, non-authoritative** |
+
+- `duration_ms` is the cumulative time of one **logical request** (including its
+  retries and backoff); `delay_ms` records only the explicit backoff wait. They
+  are never mixed.
+- Fixed enums: `phase ∈ {discovery, listing, detail, enrichment, export}`;
+  `outcome ∈ {success, retry, backoff, deferred, robots_denied, circuit_open,
+  blocked, gone, failed, skipped}`.
+- Level mapping: `error` for `failed`/`blocked`/`gone`/`robots_denied` and run
+  aborts; `warn` for `retry`/`backoff`/`deferred`/`circuit_open` and degradation
+  changes; `info` for success terminal events and phase boundaries; per-attempt
+  details are `debug` (off by default). Default level is `info`.
+- All layers use `scrub_url` (scheme+host+path; sensitive query values become
+  `***`). Headers, cookies, bodies, and whole pages are never logged; reasons are
+  capped at 200 characters and payloads at 4 KB.
+- The text log is optional JSONL with size rotation (10 MB × 5). It is a
+  **console-capture tee**: it may be empty or missing and must not be treated as
+  authoritative. The authoritative records are the SQLite tables (configure the
+  DB with `--db`, e.g. `runs/<name>/safco.db`).
+- Read-only queries:
+
+```bash
+# JSONL, optionally filtered; limit 0 means all rows
+python -m safco_agent logs --run-id RUN_ID --db data/safco.db   --phase detail --outcome failed --limit 50
+
+# one JSON summary from SQLite (no crawl, no mutation)
+python -m safco_agent report --run-id RUN_ID --db data/safco.db
+```
+
+- Retention/shape controls in `config/crawl.yaml`:
+  `logging.retention_days` (30), `logging.max_attempt_rows_per_run` (200000).
+  Above the attempt cap the run retains the first N rows and sets the `truncated`
+  flag in `run_report.json → logging`; counts are then explicitly capped. The
+  report's HTTP/error counts are derived from `request_attempts` and can be
+  recomputed with SQL for AC-12. `retention_days` is recorded in the report and
+  config; pruning is a deployment job (the prototype does not delete runs).
+- The verified sample run includes FR-22 logging. Its auxiliary JSONL is at
+  `data/output/logs/<run_id>/logs/crawl.log` because this sample config overrides
+  `logging.dir`; the default config writes `runs/<run_id>/logs/crawl.log`. The
+  database tables remain authoritative.
 
 Specs are absent in the server-rendered PDPs (confirmed empty `#product-details`).
 HTML specs are accepted only from genuine key/value tables (`th`/`td` or a
@@ -405,9 +478,9 @@ into invented label/value pairs. Recommendations are client-side widgets — onl
 the configured sample is attempted, and empty-after-bounded-wait is recorded as
 `failed`, never fabricated.
 
-Request evidence for the verified run: 166 attempts (148 detail + 15 listing
-page/API actions + 3 discovery), 0 retries, 0 circuit opens, 0 degradations,
-all HTTP responses 200.
+Request evidence for the verified run: 112 attempts (89 detail + 16 listing +
+3 discovery + 4 enrichment), 0 retries, 0 circuit opens, 0 degradations, all
+HTTP responses 200, and `pagination_requests = 0`.
 
 ---
 
@@ -435,11 +508,15 @@ all HTTP responses 200.
   can leave an orphan file. The database manifest index (path + sha256) is
   authoritative; every new checkpoint writes a uniquely named generation, so an
   earlier valid manifest is never overwritten.
-- **Sampled enrichment result**: in the verified run all 4 sampled enrichment
-  attempts ended `failed` (recommendation containers remained empty after the
-  bounded wait), and no server-rendered specs existed. These are honest terminal
-  states, not fabricated values; a production run may extend the wait or use the
-  site's recommend API.
+- **Pagination boundary**: P0 proved Next is a navigation to `?page=N`, which
+  robots denies, and no compliant alternative exists. Both target categories are
+  therefore `partial` with `pagination_disallowed`; coverage is limited to 39/92
+  (Gloves) and 50/56 (Sutures). The optional `products.xml` + PDP reverse-scan
+  path (≈66 min, 3,980 requests) is documented but not implemented.
+- **Sampled enrichment result**: all 4 sampled enrichment attempts returned
+  `found` (13 links each, ≈7.6 s average); the remaining 85 are `not_attempted`.
+  No server-rendered specifications exist (`specifications_null_rate = 1.0`);
+  these are honest terminal states, not fabricated values.
 
 ---
 
@@ -451,7 +528,7 @@ safco_agent/
   fetch.py         retry.py circuit.py    degradation.py
   storage.py       export.py models.py    config.py  util.py
 config/crawl.yaml
-tests/               # 44 offline tests + fixtures (no network/browser required)
+tests/               # 60 offline tests + fixtures (no network/browser required)
 data/output/         # sample CSVs, run report, site plan, manifest
 ```
 
@@ -459,15 +536,19 @@ Offline verification (this repository):
 
 ```text
 $ python -m pytest -q
-44 passed
+60 passed
 ```
 
-The fixtures cover pagination/progress, promo cards, canonical/dedupe, retry
+The fixtures cover compliant first-page enumeration (no pagination), JSON-LD
+`#itemlist` vs DOM promo cross-check, pagination URL blocking, canonical/dedupe, retry
 boundaries, circuit thresholds/open-zero-send/half-open single probe, D1–D3
 reductions and hysteresis, atomic product commit, atomic checkpoint/manifest,
 run-snapshot stability, resume equivalence, CSV formula escaping, and a
 two-category end-to-end run.
 
-Live verification: the run cited at the top completed with both categories
-`complete`, published totals exactly matched (92 + 56 = 148), all 148 items `ok`,
-no blocked/deferred/failed items, and zero circuit opens or degradations.
+Live verification: the run cited at the top is `partial` for both categories by
+design — `pagination_disallowed` is required because P0 proved no compliant
+pagination exists. It ingested every compliant reachable product (Gloves 39/92,
+Sutures 50/56, `compliant_coverage = 1.0`), all 89 items `ok`, 0 blocked/deferred/
+failed, 0 circuit opens, and 0 degradations. Recommendations: 4 found / 85
+`not_attempted`; specifications: 89 `not_present` (`specifications_null_rate = 1.0`).

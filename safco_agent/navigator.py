@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 from lxml import html as lxml_html
 
 from .config import CrawlConfig
-from .extract import parse_jsonld
+from .extract import ListingPayload, parse_listing_payload, parse_jsonld
 from .fetch import FetchClient
 from .models import (
     CardObservation,
@@ -34,6 +34,7 @@ from .models import (
 from .storage import Storage
 from .util import (
     Clock,
+    is_pagination_url,
     canonicalize_product_url,
     normalize_space,
     parse_price_text,
@@ -51,36 +52,6 @@ def _xml_locs(text: str) -> list[str]:
     except ET.ParseError:
         return []
     return [node.text.strip() for node in root.iter() if node.tag.endswith("loc") and node.text]
-
-
-def extract_algolia_config(page: str) -> dict | None:
-    app = re.search(r'"applicationId"\s*:\s*"([^"]+)"', page)
-    index = re.search(r'"indexName"\s*:\s*"([^"]+)"', page)
-    key = re.search(r'"apiKey"\s*:\s*"([^"]+)"', page)
-    if not (app and index and key):
-        return None
-    return {
-        "application_id": app.group(1),
-        "index": index.group(1) + "_products",
-        "api_key": key.group(1),
-        "host": f"{app.group(1).lower()}-dsn.algolia.net",
-    }
-
-
-def category_facet_path(page: str, fallback_name: str) -> str:
-    graphs = parse_jsonld(page)
-    for graph in graphs:
-        if str(graph.get("@type")) != "BreadcrumbList":
-            continue
-        names = []
-        for element in graph.get("itemListElement") or []:
-            if isinstance(element, dict):
-                name = element.get("name")
-                if name:
-                    names.append(str(name).strip())
-        if names and names[0].lower().startswith("dental supplies"):
-            return " /// ".join(names)
-    return f"Dental Supplies /// {fallback_name}"
 
 
 @dataclass
@@ -184,8 +155,6 @@ class Navigator:
                     now=self.clock.now(),
                 )
                 results = {}
-        if self.config.strategy == "api":
-            results = {}
         for category in categories:
             if category.category_id in results and results[category.category_id].pages:
                 continue
@@ -196,10 +165,10 @@ class Navigator:
                     failures=["playwright_failed"],
                 )
                 continue
-            results[category.category_id] = self._enumerate_api(category)
+            results[category.category_id] = self._enumerate_server(category)
         return results
 
-    # -- Playwright -------------------------------------------------------
+    # -- browser: first page of parent + each subcategory, never Next ------
     def _enumerate_playwright(self, categories: list[CategoryRef]) -> dict[str, CategoryEnumeration]:
         from playwright.sync_api import sync_playwright
 
@@ -227,212 +196,203 @@ class Navigator:
         from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
         result = CategoryEnumeration(category=category, strategy="playwright")
+        if is_pagination_url(category.url):
+            result.failures.append("pagination_disallowed")
+            return result
         checks = self.robots_check(category.url)
         if not checks.allowed:
             result.failures.append(f"robots_denied:{checks.reason}")
             return result
         page = context.new_page()
-        captures: list[dict] = []
         denied: list[dict] = []
-        allowed_count = 0
+        pagination_denied: list[str] = []
 
         def route_handler(route, request):
-            nonlocal allowed_count
-            url = request.url
-            if url.startswith(("data:", "blob:", "about:")):
+            request_url = request.url
+            if request_url.startswith(("data:", "blob:", "about:")):
                 route.continue_()
                 return
-            check = self.fetch.robots.check(url)
+            if is_pagination_url(request_url):
+                pagination_denied.append(scrub_url(request_url))
+                denied.append({"url": scrub_url(request_url), "reason": "pagination_disallowed"})
+                route.abort()
+                return
+            check = self.fetch.robots.check(request_url)
             if check.allowed:
-                allowed_count += 1
                 route.continue_()
             else:
-                denied.append({"url": scrub_url(url), "reason": check.reason})
+                denied.append({"url": scrub_url(request_url), "reason": check.reason})
                 route.abort()
 
-        def on_response(response):
-            if "/1/indexes/" not in response.url:
-                return
-            try:
-                payload = response.json()
-            except Exception:
-                return
-            entries = []
-            if isinstance(payload, dict) and "results" in payload:
-                # The first query in the batch is the category listing; later
-                # entries are recommendation/analytics queries over the whole
-                # catalog and must not drive pagination state.
-                entries = (payload.get("results") or [])[:1]
-            elif isinstance(payload, dict):
-                entries = [payload]
-            for entry in entries:
-                index = str(entry.get("index") or "")
-                if not index.endswith("_products") or "ordered" in index:
-                    continue
-                captures.append(
-                    {
-                        "url": scrub_url(response.url),
-                        "status": response.status,
-                        "page": entry.get("page"),
-                        "nb_pages": entry.get("nbPages"),
-                        "nb_hits": entry.get("nbHits"),
-                        "hits": len(entry.get("hits") or []),
-                    }
-                )
-
         page.route("**/*", route_handler)
-        page.on("response", on_response)
-        self.acquire(category.url)
-        try:
-            page.goto(category.url, wait_until="domcontentloaded", timeout=int(self.config.run.browser_timeout_seconds * 1000))
+        observations: list[PageObservation] = []
+        parent_cards: list[CardObservation] = []
+        published_total: int | None = None
+        pagination_reasons: list[str] = []
+
+        def load_listing(url: str, label: str, page_number: int) -> tuple[PageObservation | None, "ListingPayload"]:
+            nonlocal published_total
+            if is_pagination_url(url):
+                result.failures.append(f"pagination_disallowed:{url}")
+                return None, ListingPayload()
+            started = time.monotonic()
+            self.acquire(url)
             try:
-                page.wait_for_selector(
-                    "#instant-search-results-container li.ais-Hits-item", timeout=60000
+                page.goto(url, wait_until="domcontentloaded", timeout=int(self.config.run.browser_timeout_seconds * 1000))
+                try:
+                    page.wait_for_selector("[class*='ais-Stats']", timeout=15000)
+                except PlaywrightTimeout:
+                    pass
+                page.wait_for_timeout(1500)
+                content = page.content()
+            except Exception as exc:
+                result.failures.append(f"page_load:{label}:{type(exc).__name__}:{exc}")
+                self.storage.record_attempt(
+                    self.run_id, "listing", scrub_url(url), 1, "failed",
+                    reason=f"{type(exc).__name__}", duration_ms=int((time.monotonic() - started) * 1000),
+                    category_id=category.category_id, now=self.clock.now(),
                 )
-            except PlaywrightTimeout:
-                page.wait_for_selector("li[class*='ais-Hits-item']", timeout=30000)
-            page.wait_for_timeout(1800)
-        except Exception as exc:
-            result.failures.append(f"page_load:{type(exc).__name__}:{exc}")
-            page.close()
-            return result
-
-        # Subcategory clues and path from server-rendered JSON-LD.
-        try:
-            content = page.content()
-            self._record_subcategories(category, content)
-        except Exception:
-            content = ""
-
-        self.storage.record_attempt(
-            self.run_id,
-            "listing",
-            scrub_url(category.url),
-            1,
-            "success",
-            status_code=200,
-            category_id=category.category_id,
-            now=self.clock.now(),
-        )
-        max_pages = min(self.config.run.max_pages_per_category, 50)
-        current = 0
-        pages_collected = 0
-        latest = None
-        logged_pages: set[int] = set()
-        while pages_collected < max_pages:
-            latest = next((c for c in reversed(captures) if c.get("page") is not None), None)
-            if latest:
-                current = int(latest["page"])
+                return None, ListingPayload()
+            payload = parse_listing_payload(content, url)
             range_text, total = self._stats(page)
-            cards = self._cards_from_page(page, category.url)
+            if total is None:
+                total = payload.itemlist_count
+            disallowed = bool(total and total > len(payload.cards))
+            if page_number == 1:
+                published_total = total
+            if disallowed:
+                pagination_reasons.append(label)
             observation = PageObservation(
-                page=current + 1,
+                page=page_number,
+                url=url,
+                label=label,
                 range_text=range_text,
                 total_text=total,
-                cards=cards,
-                algolia_page=latest.get("page") if latest else None,
-                algolia_pages=latest.get("nb_pages") if latest else None,
-                algolia_hits=latest.get("nb_hits") if latest else None,
-                request_urls=[c["url"] for c in captures[-3:]] + [scrub_url(page.url)],
-                request_checks=[
-                    {"allowed_requests": allowed_count, "denied": list(denied)}
-                ],
+                cards=payload.cards,
+                dom_anchors=payload.dom_anchors,
+                dom_promo=payload.dom_promo,
+                pagination_disallowed=disallowed,
+                request_urls=[scrub_url(page.url)],
+                request_checks=[{"denied": list(denied)}],
             )
-            result.pages.append(observation)
-            if current not in logged_pages:
-                logged_pages.add(current)
-                self.storage.record_attempt(
-                    self.run_id,
-                    "listing",
-                    latest["url"] if latest else scrub_url(page.url),
-                    1,
-                    "success" if latest else "failed",
-                    status_code=(latest or {}).get("status"),
-                    category_id=category.category_id,
-                    now=self.clock.now(),
-                )
-            if total and (result.published_total is None or total > result.published_total):
-                result.published_total = total
-            nb_pages = latest.get("nb_pages") if latest else None
-            if nb_pages:
-                result.algolia_pages = nb_pages
-            pages_collected += 1
+            self.storage.record_attempt(
+                self.run_id, "listing", scrub_url(url), 1,
+                "success" if payload.cards else "failed",
+                reason=None if payload.cards else "no_itemlist",
+                duration_ms=int((time.monotonic() - started) * 1000),
+                category_id=category.category_id, now=self.clock.now(),
+            )
+            return observation, payload
 
-            if nb_pages is not None and current >= nb_pages - 1:
-                result.last_page_evidence = f"algolia_page_{current + 1}_of_{nb_pages}"
-                break
-            next_link = page.locator("[class*='ais-Pagination-item--nextPage'] a")
-            if next_link.count() == 0:
-                result.last_page_evidence = "next_control_absent"
-                break
-            if pages_collected >= max_pages:
-                result.failures.append("max_pages_reached")
-                break
-            before_page = current
-            before_range = range_text
-            self.acquire(category.url)
-            try:
-                next_link.first.click()
-            except Exception as exc:
-                result.failures.append(f"next_click_failed:{type(exc).__name__}")
-                break
-            progressed = False
-            for _ in range(30):
-                page.wait_for_timeout(500)
-                newest = next((c for c in reversed(captures) if c.get("page") is not None), None)
-                now_page = int(newest["page"]) if newest else before_page
-                now_range, _ = self._stats(page)
-                if now_page > before_page or (now_range and now_range != before_range):
-                    progressed = True
-                    break
-            if not progressed:
-                result.failures.append("pagination_no_progress")
-                result.last_page_evidence = "pagination_stalled"
-                break
+        parent_obs, parent_payload = load_listing(category.url, "parent", 1)
+        if parent_obs is not None:
+            observations.append(parent_obs)
+            parent_cards = parent_payload.cards
+            category.subcategories = parent_payload.subcategories
+            if parent_payload.category_path:
+                category.path = parent_payload.category_path
+        else:
+            page.close()
+            result.failures.append("parent_page_missing")
+            return result
+
+        for index, subcategory in enumerate(parent_payload.subcategories, start=2):
+            sub_url = subcategory.get("url")
+            if not sub_url:
+                continue
+            sub_obs, _ = load_listing(
+                sub_url, subcategory.get("name") or f"subcategory-{index}", index
+            )
+            if sub_obs is not None:
+                observations.append(sub_obs)
 
         page.close()
-        if denied:
+        if pagination_denied:
             self.storage.add_event(
                 self.run_id,
-                "request",
-                status="robots_denied",
-                reason="browser_route_blocked",
+                "phase",
+                status="pagination_disallowed",
+                reason="next_navigation_blocked",
                 category_id=category.category_id,
-                payload={"denied": denied[:10]},
+                payload={"denied": pagination_denied[:10]},
                 now=self.clock.now(),
             )
+        seen: set[str] = set()
+        for observation in observations:
+            for card in observation.cards:
+                if card.canonical_url:
+                    seen.add(card.canonical_url)
+        result.pages = observations
+        result.compliant_total = len(seen)
+        result.published_total = published_total
+        result.pagination_disallowed = bool(pagination_reasons)
+        result.pagination_reasons = pagination_reasons
+        result.last_page_evidence = (
+            "pagination_disallowed" if pagination_reasons else "compliant_first_pages"
+        )
+        if not parent_cards:
+            result.failures.append("parent_itemlist_empty")
         return result
 
-    def _record_subcategories(self, category: CategoryRef, content: str) -> None:
-        if not content:
-            return
-        graphs = parse_jsonld(content)
-        for graph in graphs:
-            if str(graph.get("@type")) != "ItemList":
+    # -- server HTML fallback: JSON-LD only, no browser -------------------
+    def _enumerate_server(self, category: CategoryRef) -> CategoryEnumeration:
+        result = CategoryEnumeration(category=category, strategy="server")
+        observations: list[PageObservation] = []
+        pagination_reasons: list[str] = []
+
+        def fetch_listing(url: str, label: str, page_number: int):
+            if is_pagination_url(url):
+                result.failures.append(f"pagination_disallowed:{url}")
+                return None, ListingPayload()
+            response = self.fetch.fetch("listing", url, category.category_id)
+            if not response.ok or not response.text:
+                result.failures.append(f"listing_fetch:{label}:{response.outcome}:{response.reason}")
+                return None, ListingPayload()
+            payload = parse_listing_payload(response.text, url)
+            disallowed = payload.itemlist_count == 12 or bool(payload.subcategories)
+            if disallowed:
+                pagination_reasons.append(label)
+            observation = PageObservation(
+                page=page_number,
+                url=url,
+                label=label,
+                total_text=None,
+                cards=payload.cards,
+                dom_anchors=None,
+                dom_promo=0,
+                pagination_disallowed=disallowed,
+                request_urls=[scrub_url(url)],
+            )
+            return observation, payload
+
+        parent_obs, parent_payload = fetch_listing(category.url, "parent", 1)
+        if parent_obs is None:
+            return result
+        observations.append(parent_obs)
+        category.subcategories = parent_payload.subcategories
+        if parent_payload.category_path:
+            category.path = parent_payload.category_path
+        for index, subcategory in enumerate(parent_payload.subcategories, start=2):
+            sub_url = subcategory.get("url")
+            if not sub_url:
                 continue
-            if "subcategory" not in str(graph.get("@id", "")):
-                continue
-            entries = []
-            for element in graph.get("itemListElement") or []:
-                item = element.get("item") if isinstance(element, dict) else None
-                if isinstance(item, dict):
-                    entries.append(
-                        {
-                            "name": item.get("name"),
-                            "url": item.get("url"),
-                        }
-                    )
-            if entries:
-                category.subcategories = entries
-        for graph in graphs:
-            if str(graph.get("@type")) == "BreadcrumbList":
-                names = [
-                    str(e.get("name"))
-                    for e in graph.get("itemListElement") or []
-                    if isinstance(e, dict) and e.get("name")
-                ]
-                if names:
-                    category.path = " > ".join(names)
+            sub_obs, _ = fetch_listing(sub_url, subcategory.get("name") or f"subcategory-{index}", index)
+            if sub_obs is not None:
+                observations.append(sub_obs)
+        seen: set[str] = set()
+        for observation in observations:
+            for card in observation.cards:
+                if card.canonical_url:
+                    seen.add(card.canonical_url)
+        result.pages = observations
+        result.compliant_total = len(seen)
+        result.published_total = None
+        result.pagination_disallowed = bool(pagination_reasons)
+        result.pagination_reasons = pagination_reasons or ["pagination_total_unknown"]
+        result.last_page_evidence = "pagination_disallowed"
+        if not parent_payload.cards:
+            result.failures.append("parent_itemlist_empty")
+        return result
 
     @staticmethod
     def _stats(page) -> tuple[str | None, int | None]:
@@ -440,140 +400,13 @@ class Navigator:
             texts = page.locator("[class*='ais-Stats']").all_inner_texts()
         except Exception:
             texts = []
-        text = next((t.strip() for t in texts if t.strip()), None)
+        text = next((value.strip() for value in texts if value.strip()), None)
         total = None
         if text:
             match = ALGOLIA_QUERY_RE.search(text)
             if match:
                 total = int(match.group(2))
         return text, total
-
-    @staticmethod
-    def _cards_from_page(page, base_url: str) -> list[CardObservation]:
-        raw = page.evaluate(
-            """() => Array.from(document.querySelectorAll("#instant-search-results-container li.ais-Hits-item"))
-              .map((li, index) => {
-                const a = li.querySelector("a[href*='/product/']");
-                const name = li.querySelector("[itemprop='name']");
-                const brand = li.querySelector(".manufacturer-name");
-                const img = li.querySelector("img");
-                const priceNode = li.querySelector("[class*='price']");
-                return {
-                  index: index,
-                  url: a ? a.getAttribute("href") : null,
-                  name: name ? name.textContent.trim() : null,
-                  brand: brand ? brand.textContent.trim() : null,
-                  image: img ? img.getAttribute("src") : null,
-                  price: priceNode ? priceNode.textContent.replace(/\\s+/g, " ").trim().slice(0, 80) : null,
-                  text: li.innerText ? li.innerText.slice(0, 200) : ""
-                };
-              })"""
-        )
-        cards: list[CardObservation] = []
-        for entry in raw:
-            canonical = canonicalize_product_url(entry.get("url") or "", base=base_url)
-            cards.append(
-                CardObservation(
-                    url=entry.get("url"),
-                    canonical_url=canonical,
-                    name=normalize_space(entry.get("name")),
-                    brand=normalize_space(entry.get("brand")),
-                    price_text=normalize_space(entry.get("price")),
-                    image_url=entry.get("image"),
-                    position=(entry.get("index") or 0) + 1,
-                    is_promo=canonical is None,
-                    reason=None if canonical else "missing_or_invalid_product_link",
-                )
-            )
-        return cards
-
-    # -- API fallback -----------------------------------------------------
-    def _enumerate_api(self, category: CategoryRef) -> CategoryEnumeration:
-        result = CategoryEnumeration(category=category, strategy="algolia_api")
-        response = self.fetch.fetch("listing", category.url, category.category_id)
-        if not response.ok or not response.text:
-            result.failures.append(f"listing_fetch:{response.outcome}:{response.reason}")
-            return result
-        page_html = response.text
-        self._record_subcategories(category, page_html)
-        config = extract_algolia_config(page_html)
-        if not config:
-            result.failures.append("algolia_config_missing")
-            return result
-        facet_path = category_facet_path(page_html, category.name)
-        endpoint = f"https://{config['host']}/1/indexes/{config['index']}/query"
-        headers = {
-            "X-Algolia-Application-Id": config["application_id"],
-            "X-Algolia-API-Key": config["api_key"],
-            "Content-Type": "application/json",
-        }
-        page_number = 0
-        while page_number < self.config.run.max_pages_per_category:
-            body = {
-                "query": "",
-                "hitsPerPage": 100,
-                "page": page_number,
-                "facetFilters": [[f"categories.level1:{facet_path}"]],
-            }
-            query = self.fetch.request_json(
-                "listing", endpoint, category.category_id, headers=headers, json_body=body
-            )
-            if not query.ok or not query.text:
-                if page_number == 0:
-                    result.failures.append(f"algolia_query:{query.outcome}:{query.reason}")
-                    return result
-                result.failures.append(f"algolia_page_{page_number}:{query.outcome}")
-                break
-            try:
-                payload = json.loads(query.text)
-            except json.JSONDecodeError:
-                result.failures.append(f"algolia_bad_json:{page_number}")
-                break
-            hits = payload.get("hits") or []
-            cards: list[CardObservation] = []
-            for index, hit in enumerate(hits, start=1):
-                canonical = canonicalize_product_url(hit.get("url") or hit.get("family_url") or "", base=category.url)
-                price_text = None
-                price = hit.get("price")
-                if isinstance(price, dict):
-                    for value in price.values():
-                        if isinstance(value, dict):
-                            price_text = value.get("default_formated") or value.get("default")
-                            break
-                cards.append(
-                    CardObservation(
-                        url=hit.get("url") or hit.get("family_url"),
-                        canonical_url=canonical,
-                        name=normalize_space(hit.get("family_title") or hit.get("name")),
-                        brand=normalize_space(hit.get("manufacturer_name")),
-                        price_text=str(price_text) if price_text is not None else None,
-                        image_url=hit.get("thumbnail_url") or hit.get("image_url"),
-                        position=index,
-                        is_promo=canonical is None,
-                        reason=None if canonical else "missing_or_invalid_product_link",
-                    )
-                )
-            result.published_total = payload.get("nbHits")
-            result.algolia_pages = payload.get("nbPages")
-            result.pages.append(
-                PageObservation(
-                    page=page_number + 1,
-                    range_text=f"Items {page_number * 100 + 1}-{page_number * 100 + len(hits)} of {payload.get('nbHits')}",
-                    total_text=payload.get("nbHits"),
-                    cards=cards,
-                    algolia_page=page_number,
-                    algolia_pages=payload.get("nbPages"),
-                    algolia_hits=payload.get("nbHits"),
-                    request_urls=[scrub_url(endpoint)],
-                    request_checks=[],
-                )
-            )
-            if page_number + 1 >= (payload.get("nbPages") or 1):
-                result.last_page_evidence = f"algolia_page_{page_number + 1}_of_{payload.get('nbPages')}"
-                break
-            page_number += 1
-            self.acquire(endpoint)
-        return result
 
     # ------------------------------------------------------------ enrichment
     def enrich(self, entries: list[tuple[str, str]]) -> dict[str, dict]:
@@ -611,8 +444,13 @@ class Navigator:
                 try:
                     page.goto(url, wait_until="domcontentloaded", timeout=int(self.config.run.browser_timeout_seconds * 1000))
                     page.wait_for_timeout(self.config.enrichment.page_wait_ms)
+                    for _ in range(max(0, self.config.enrichment.scroll_steps)):
+                        page.evaluate(
+                            f"window.scrollBy(0, {int(self.config.enrichment.scroll_step_px)})"
+                        )
+                        page.wait_for_timeout(self.config.enrichment.scroll_wait_ms)
                     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                    page.wait_for_timeout(self.config.enrichment.scroll_wait_ms)
+                    page.wait_for_timeout(500)
                     data = page.evaluate(
                         """() => {
                           const specs = [];
@@ -634,6 +472,10 @@ class Navigator:
                                 alternatives.push({url: a.href, title: (a.innerText || "").trim().slice(0, 120)});
                               });
                             }
+                          });
+                          document.querySelectorAll("[id*='recommend'] a[href*='/product/']").forEach(a => {
+                            alternatives.push({url: a.href, title: (a.innerText || "").trim().slice(0, 120)});
+                            containers["recommend_blocks"] = true;
                           });
                           return {
                             specs,
@@ -675,6 +517,15 @@ class Navigator:
                         payload={"duration_ms": duration, "specs": len(data.get("specs") or []), "alternatives": len(data.get("alternatives") or [])},
                         now=self.clock.now(),
                     )
+                    attempt_outcome = (
+                        "success" if status in ("found", "not_present")
+                        else ("blocked" if reason == "challenge_page" else "failed")
+                    )
+                    self.storage.record_attempt(
+                        self.run_id, "enrichment", scrub_url(url), 1, attempt_outcome,
+                        reason=reason, duration_ms=duration, category_id=category_id,
+                        now=self.clock.now(),
+                    )
                 except Exception as exc:
                     observations[url] = {
                         "specs": [],
@@ -684,6 +535,12 @@ class Navigator:
                         "duration_ms": int((time.monotonic() - started) * 1000),
                         "category_id": category_id,
                     }
+                    self.storage.record_attempt(
+                        self.run_id, "enrichment", scrub_url(url), 1, "failed",
+                        reason=f"{type(exc).__name__}",
+                        duration_ms=observations[url]["duration_ms"],
+                        category_id=category_id, now=self.clock.now(),
+                    )
                 finally:
                     page.close()
             context.close()

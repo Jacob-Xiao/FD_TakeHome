@@ -103,6 +103,8 @@ class CardObservation(BaseModel):
 
 class PageObservation(BaseModel):
     page: int
+    url: str | None = None
+    label: str | None = None
     range_text: str | None = None
     total_text: int | None = None
     cards: list[CardObservation] = Field(default_factory=list)
@@ -111,6 +113,9 @@ class PageObservation(BaseModel):
     algolia_hits: int | None = None
     request_urls: list[str] = Field(default_factory=list)
     request_checks: list[dict[str, Any]] = Field(default_factory=list)
+    dom_anchors: int | None = None
+    dom_promo: int | None = None
+    pagination_disallowed: bool = False
     next_requested: bool = False
 
 
@@ -119,6 +124,9 @@ class CategoryEnumeration(BaseModel):
     strategy: str
     pages: list[PageObservation] = Field(default_factory=list)
     published_total: int | None = None
+    compliant_total: int | None = None
+    pagination_disallowed: bool = False
+    pagination_reasons: list[str] = Field(default_factory=list)
     algolia_pages: int | None = None
     last_page_evidence: str | None = None
     failures: list[str] = Field(default_factory=list)
@@ -228,6 +236,7 @@ class FetchResult(BaseModel):
     retry_at: datetime | None = None
     reason: str | None = None
     page_type: PageType = PageType.UNKNOWN
+    duration_ms: int | None = None
     attempts: list[AttemptRecord] = Field(default_factory=list)
 
 

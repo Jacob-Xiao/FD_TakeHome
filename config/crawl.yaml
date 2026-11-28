@@ -39,14 +39,27 @@ enrichment:
   enabled: true
   recommendations: true
   sample_per_category: 2
-  page_wait_ms: 6000
-  scroll_wait_ms: 2500
+  page_wait_ms: 2000
+  scroll_steps: 6
+  scroll_step_px: 1200
+  scroll_wait_ms: 700
 
 strategy: auto
 respect_robots: true
 llm:
   enabled: false
   provider: none
+
+logging:
+  enabled: true
+  level: info
+  file_enabled: true
+  dir: runs
+  console: false
+  max_bytes: 10485760
+  backup_count: 5
+  retention_days: 30
+  max_attempt_rows_per_run: 200000
 
 categories:
   - name: Dental Exam Gloves

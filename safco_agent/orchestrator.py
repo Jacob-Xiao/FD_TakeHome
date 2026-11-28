@@ -31,7 +31,9 @@ from .models import (
     ProductRef,
     SpecEntry,
 )
+from .logschema import OUTCOMES
 from .navigator import Discovery, Navigator
+from .runlog import RunLogger
 from .storage import Storage
 from .util import (
     Clock,
@@ -73,7 +75,10 @@ class Orchestrator:
     storage: Storage | None = None
 
     def __post_init__(self) -> None:
-        self.storage = self.storage or Storage(self.config.db_file())
+        self.storage = self.storage or Storage(
+            self.config.db_file(),
+            max_attempt_rows_per_run=self.config.logging.max_attempt_rows_per_run,
+        )
         self.robots: RobotsGate | None = None
         self.fetcher_client: Any | None = self.fetcher
         self.navigator_client: Any | None = self.navigator
@@ -92,6 +97,8 @@ class Orchestrator:
         self.strategies: dict[str, str] = {}
         self.scopes_closed: list[tuple[str, str]] = []
         self.backfill_requeued: int = 0
+        self.run_logger: RunLogger | None = None
+        self._last_logged_level: int = 0
 
     # ------------------------------------------------------------------ API
     def crawl(self) -> dict:
@@ -152,6 +159,8 @@ class Orchestrator:
                 self.fetcher_client.close()
             if self.robots is not None:
                 self.robots.close()
+            if self.run_logger is not None:
+                self.run_logger.close()
 
     # ------------------------------------------------------------- internals
     @staticmethod
@@ -159,6 +168,7 @@ class Orchestrator:
         return f"{now.strftime('%Y%m%dT%H%M%SZ')}-{secrets.token_hex(3)}"
 
     def _setup(self, resume: bool) -> None:
+        self.run_logger = RunLogger(self.config, self.run_id, self.clock)
         self.robots = RobotsGate(
             self.clock,
             self.config.run.user_agent,
@@ -178,6 +188,7 @@ class Orchestrator:
                 self.circuit,
                 self.deadline_wall,
                 transport=self.transport,
+                run_logger=self.run_logger,
             )
         else:
             # injected fetcher (offline tests or custom transport)
@@ -190,6 +201,8 @@ class Orchestrator:
                 setattr(self.fetcher_client, "storage", self.storage)
             if getattr(self.fetcher_client, "run_id", None) in (None, ""):
                 setattr(self.fetcher_client, "run_id", self.run_id)
+            if hasattr(self.fetcher_client, "run_logger"):
+                setattr(self.fetcher_client, "run_logger", self.run_logger)
         if self.navigator_client is None:
             self.navigator_client = Navigator(
                 self.config, self.clock, self.fetcher_client, self.storage, self.run_id
@@ -211,6 +224,7 @@ class Orchestrator:
             failure_streak=state.get("failure_streak", 0),
             events=state.get("events") or [],
         )
+        self._last_logged_level = self.reducer.level
         if not resume:
             for row in self.storage.pending_backfill_rows():
                 self.backfill_queue[row["item_id"]] = row
@@ -221,6 +235,14 @@ class Orchestrator:
 
     def _execute(self, resume: bool) -> dict:
         self._setup(resume)
+        if self.run_logger:
+            self.run_logger.event(
+                "run_start",
+                level="info",
+                phase="discovery",
+                status="resumed" if resume else "running",
+                payload={"strategy": self.config.strategy, "budget_seconds": self.config.run.run_budget_seconds},
+            )
         try:
             discovery = self._discover()
             self.discovery_result = discovery
@@ -252,7 +274,26 @@ class Orchestrator:
             status = self._run_status(targets)
             report = self._build_report(targets, enumerations, discovery, status)
             outputs = self._finalize(report, status)
+            if self.run_logger:
+                self.run_logger.event(
+                    "run_end",
+                    level="info",
+                    phase="export",
+                    status=status,
+                    payload={
+                        "products": report["totals"]["products"],
+                        "variants": report["totals"]["variants"],
+                        "degradation_level": report["degradation"].get("degradation_level", 0),
+                    },
+                )
             return {"run_id": self.run_id, "status": status, "report": report, "outputs": outputs}
+        except Exception as exc:
+            if self.run_logger:
+                self.run_logger.event(
+                    "run_error", level="error", phase="detail", status="exception",
+                    reason=f"{type(exc).__name__}: {exc}",
+                )
+            raise
         finally:
             if self.fetcher_client is not None and hasattr(self.fetcher_client, "close"):
                 self.fetcher_client.close()
@@ -274,6 +315,15 @@ class Orchestrator:
             payload=discovery.report(),
             now=self.clock.now(),
         )
+        if self.run_logger:
+            self.run_logger.event(
+                "discovery_complete", phase="discovery", status="ok" if not discovery.failures else "partial",
+                payload={
+                    "categories": len(discovery.category_urls),
+                    "products_in_sitemap": discovery.product_url_count,
+                    "failures": discovery.failures[:5],
+                },
+            )
         return discovery
 
     def _ingest_enumerations(self, targets: list[CategoryRef], enumerations: dict) -> list[ProductRef]:
@@ -344,6 +394,23 @@ class Orchestrator:
                         }
                     )
                 self.storage.add_items(self.run_id, page_refs, self.clock.now())
+            if self.run_logger:
+                self.run_logger.event(
+                    "listing_complete",
+                    phase="listing",
+                    category_id=category.category_id,
+                    status="partial" if enumeration.failures else "ok",
+                    payload={
+                        "strategy": enumeration.strategy,
+                        "pages": len(enumeration.pages),
+                        "published_total": enumeration.published_total,
+                        "compliant_total": enumeration.compliant_total,
+                        "pagination_disallowed": enumeration.pagination_disallowed,
+                        "pagination_reasons": enumeration.pagination_reasons,
+                        "refs": len([r for r in refs if r.category_id == category.category_id]),
+                        "failures": enumeration.failures[:5],
+                    },
+                )
             if enumeration.failures:
                 self.storage.add_event(
                     self.run_id,
@@ -424,6 +491,21 @@ class Orchestrator:
                 now=self.clock.now(),
             )
         self.enrichment_elapsed = time.monotonic() - started
+        if self.run_logger:
+            self.run_logger.event(
+                "enrichment_complete",
+                phase="enrichment",
+                status="ok" if self.enrichment else "empty",
+                payload={
+                    "attempted": len(entries),
+                    "completed": len(self.enrichment),
+                    "failed": sum(
+                        1 for obs in self.enrichment.values()
+                        if obs.get("recommendation_status") == "failed"
+                    ),
+                    "duration_ms": int(self.enrichment_elapsed * 1000),
+                },
+            )
         for url, observation in self.enrichment.items():
             self.storage.add_event(
                 self.run_id,
@@ -517,6 +599,29 @@ class Orchestrator:
         if self.detail_started_mono is not None:
             self.detail_elapsed = time.monotonic() - self.detail_started_mono
 
+    def _log_detail_terminal(
+        self, item: dict, category: CategoryRef, result, status: str, reason: str | None = None
+    ) -> None:
+        if not self.run_logger:
+            return
+        outcome = {"ok": "success"}.get(status, status)
+        if outcome not in OUTCOMES:
+            outcome = result.outcome
+        if outcome not in OUTCOMES:
+            outcome = "failed"
+        self.run_logger.event(
+            "detail_terminal",
+            outcome=outcome,
+            phase="detail",
+            category_id=category.category_id,
+            item_id=item["item_id"],
+            url=item["url"],
+            duration_ms=result.duration_ms,
+            status=status,
+            reason=reason or result.reason,
+            payload={"status_code": result.status_code, "attempts": self._attempt_count(item["item_id"])},
+        )
+
     def _process_detail(self, item: dict, category: CategoryRef) -> None:
         if self.detail_started_mono is None:
             self.detail_started_mono = time.monotonic()
@@ -538,12 +643,14 @@ class Orchestrator:
                     self.run_id, item["item_id"], ItemStatus.BLOCKED,
                     ["blocked", "challenge"], attempts=attempts, now=self.clock.now(),
                 )
+                self._log_detail_terminal(item, category, result, "blocked", "challenge")
                 return
             if page_type != PageType.DETAIL:
                 self.storage.update_item(
                     self.run_id, item["item_id"], ItemStatus.FAILED,
                     [f"unexpected_page_type:{page_type.value}"], attempts=attempts, now=self.clock.now(),
                 )
+                self._log_detail_terminal(item, category, result, "failed", f"unexpected_page_type:{page_type.value}")
                 return
             try:
                 raw = extract_product(result.text or "", item["url"])
@@ -554,6 +661,7 @@ class Orchestrator:
                     self.run_id, item["item_id"], ItemStatus.FAILED,
                     [f"validation:{exc}"], attempts=attempts, now=self.clock.now(),
                 )
+                self._log_detail_terminal(item, category, result, "failed", f"validation:{exc}")
                 return
             existing = self.storage.conn.execute(
                 "SELECT product_id FROM run_products WHERE run_id=? AND product_id=?",
@@ -568,40 +676,47 @@ class Orchestrator:
                 self.run_id, item["item_id"], ItemStatus.OK, reasons,
                 product_id=product.product_id, attempts=attempts, now=self.clock.now(),
             )
+            self._log_detail_terminal(item, category, result, "ok")
             return
         if result.outcome == "deferred":
             self.storage.update_item(
                 self.run_id, item["item_id"], ItemStatus.DEFERRED,
                 ["http_429_retry_after"], attempts=attempts, retry_at=result.retry_at, now=self.clock.now(),
             )
+            self._log_detail_terminal(item, category, result, "deferred")
             return
         if result.outcome == "blocked":
             self.storage.update_item(
                 self.run_id, item["item_id"], ItemStatus.BLOCKED,
                 ["blocked"], attempts=attempts, now=self.clock.now(),
             )
+            self._log_detail_terminal(item, category, result, "blocked")
             return
         if result.outcome == "gone":
             self.storage.update_item(
                 self.run_id, item["item_id"], ItemStatus.GONE, ["gone"], attempts=attempts, now=self.clock.now()
             )
+            self._log_detail_terminal(item, category, result, "gone")
             return
         if result.outcome == "circuit_open":
             self.storage.update_item(
                 self.run_id, item["item_id"], ItemStatus.CIRCUIT_OPEN,
                 ["circuit_open", result.reason or "circuit"], attempts=attempts, now=self.clock.now(),
             )
+            self._log_detail_terminal(item, category, result, "circuit_open")
             return
         if result.outcome == "robots_denied":
             self.storage.update_item(
                 self.run_id, item["item_id"], ItemStatus.BLOCKED,
                 ["blocked", "robots_denied"], attempts=attempts, now=self.clock.now(),
             )
+            self._log_detail_terminal(item, category, result, "blocked", "robots_denied")
             return
         self.storage.update_item(
             self.run_id, item["item_id"], ItemStatus.FAILED,
             [result.reason or "detail_failed"], attempts=attempts, now=self.clock.now(),
         )
+        self._log_detail_terminal(item, category, result, "failed")
         if self._evaluate() >= int(DegradationLevel.D2):
             self._commit_listing(item, category, ["degraded", "source=listing"])
 
@@ -681,6 +796,11 @@ class Orchestrator:
             self.storage.requeue_item(self.run_id, item["item_id"], self.clock.now(), "backfill")
             requeued += 1
         self.backfill_requeued = requeued
+        if self.run_logger and requeued:
+            self.run_logger.event(
+                "backfill_requeued", level="warn", phase="detail", status="requeued",
+                payload={"count": requeued, "closed_categories": sorted(closed_categories)},
+            )
         if requeued:
             self.storage.add_event(
                 self.run_id, "backfill", status="requeued", payload={"count": requeued}, now=self.clock.now()
@@ -718,7 +838,7 @@ class Orchestrator:
                 if not host_open and not category_open:
                     executable = True
                     break
-        return self.reducer.evaluate(
+        level = self.reducer.evaluate(
             now_monotonic=self.clock.monotonic(),
             deadline_monotonic=self.deadline_mono,
             budget_seconds=self.config.run.run_budget_seconds,
@@ -731,6 +851,30 @@ class Orchestrator:
             executable_remaining=executable,
             now_wall=self.clock.now(),
         )
+        if level != self._last_logged_level:
+            last_event = self.reducer.events[-1] if self.reducer.events else None
+            self.storage.add_event(
+                self.run_id,
+                "degradation",
+                status=f"D{level}",
+                reason=last_event.trigger if last_event else "evaluation",
+                payload={
+                    "previous": self._last_logged_level,
+                    "skipped_levels": last_event.skipped_levels if last_event else [],
+                },
+                now=self.clock.now(),
+            )
+        if self.run_logger and level != self._last_logged_level:
+            self.run_logger.event(
+                "degradation_change",
+                level="warn" if level else "info",
+                phase="detail",
+                status=f"D{level}",
+                reason=(self.reducer.events[-1].trigger if self.reducer.events else None),
+                payload={"previous": self._last_logged_level},
+            )
+            self._last_logged_level = level
+        return level
 
     def _deadline_exhausted(self) -> bool:
         return self.clock.monotonic() >= self.deadline_mono
@@ -744,6 +888,7 @@ class Orchestrator:
             ]
             statuses = [row["status"] for row in rows]
             enumeration = enumerations.get(category.category_id)
+            run_category = self.storage.get_run_category(self.run_id, category.category_id) or {}
             reasons: set[str] = set()
             if any(status == ItemStatus.CIRCUIT_OPEN.value for status in statuses):
                 reasons.add("circuit_open")
@@ -757,22 +902,37 @@ class Orchestrator:
                 reasons.add("pending_backfill")
             if self.reducer and self.reducer.level > 0:
                 reasons.add("degraded")
-            last_page_ok = bool(enumeration and enumeration.last_page_evidence and not any(
-                failure.startswith(("page_load", "pagination", "max_pages", "listing_fetch", "algolia"))
-                for failure in enumeration.failures
-            ))
-            if not last_page_ok:
+            if run_category.get("pagination_disallowed"):
+                reasons.add("pagination_disallowed")
+            failures = enumeration.failures if enumeration else []
+            if any(
+                failure.startswith(
+                    ("page_load", "listing_fetch", "parent_page_missing", "parent_itemlist_empty")
+                )
+                for failure in failures
+            ):
                 reasons.add("page_missing")
             if not rows:
                 reasons.add("page_missing")
-            complete = not reasons and all(status == ItemStatus.OK.value for status in statuses)
+            complete = (
+                not reasons
+                and all(status == ItemStatus.OK.value for status in statuses)
+                and len(rows) > 0
+            )
             status = CategoryStatus.COMPLETE if complete else CategoryStatus.PARTIAL
+            evidence = None
+            if enumeration:
+                evidence = enumeration.last_page_evidence or (
+                    "pagination_disallowed"
+                    if run_category.get("pagination_disallowed")
+                    else "compliant_first_pages"
+                )
             self.storage.set_category_outcome(
                 self.run_id,
                 category.category_id,
                 status,
                 sorted(reasons),
-                enumeration.last_page_evidence if enumeration else None,
+                evidence,
             )
 
     def _run_status(self, targets: list[CategoryRef]) -> str:
@@ -829,6 +989,23 @@ class Orchestrator:
                 reason_counts[reason] = reason_counts.get(reason, 0) + 1
 
         plan = self._site_plan(discovery, total_items, http)
+        spec = next((field for field in fields if field["field"] == "specifications"), None)
+        specifications_null_rate = None
+        if spec and spec["applicable"]:
+            specifications_null_rate = round(
+                (spec["applicable"] - spec["observed"]) / spec["applicable"], 4
+            )
+        pagination_rows = self.storage.conn.execute(
+            "SELECT COUNT(*) n FROM request_attempts WHERE run_id=? AND "
+            "(url_scrubbed LIKE '%?page=%' OR url_scrubbed LIKE '%?p=%' "
+            "OR url_scrubbed LIKE '%product_list_limit=%')",
+            (self.run_id,),
+        ).fetchone()["n"]
+        compliant = {
+            row["category_id"]: row["compliant_coverage"]
+            for row in categories
+            if row["compliant_coverage"] is not None
+        }
         report = {
             "run_id": self.run_id,
             "status": status,
@@ -853,6 +1030,12 @@ class Orchestrator:
                     "cards_invalid": row["cards_invalid"],
                     "refs_unique": row["refs_unique"],
                     "duplicate_refs": row["duplicate_refs"],
+                    "compliant_total": row["compliant_total"],
+                    "compliant_coverage": row["compliant_coverage"],
+                    "total_published": row["published_total"],
+                    "pagination_disallowed": bool(row["pagination_disallowed"]),
+                    "listing_pages": row["listing_pages"],
+                    "subcategory_pages": row["subcategory_pages"],
                     "details_ok": row["details_ok"],
                     "details_failed": row["details_failed"],
                     "merged": row["merged"],
@@ -874,6 +1057,15 @@ class Orchestrator:
                 "failed": total_items.get(ItemStatus.FAILED.value, 0),
             },
             "fields": fields,
+            "specifications_null_rate": specifications_null_rate,
+            "compliance": {
+                "pagination_requests": int(pagination_rows),
+                "pagination_disallowed_categories": [
+                    row["category_id"] for row in categories if row["pagination_disallowed"]
+                ],
+                "compliant_coverage": compliant,
+                "pagination_policy": "first_pages_only_no_next",
+            },
             "recommendations": {
                 "attempted": sum(value for key, value in recommendations.items() if key != "not_attempted"),
                 **{key: recommendations.get(key, 0) for key in ("found", "not_present", "failed", "not_attempted")},
@@ -889,9 +1081,28 @@ class Orchestrator:
                 "retained_from_previous_runs": len(self.backfill_queue),
             },
             "full_site_plan": plan,
+            "logging": self._logging_report(),
             "limitations": self._limitations(discovery, status),
         }
+        enrichment_duration = report["logging"].get("phase_duration_ms", {}).get("enrichment")
+        report["recommendations"]["duration_ms"] = enrichment_duration
         return report
+
+    def _logging_report(self) -> dict:
+        stats = self.storage.logging_stats(self.run_id)
+        stats.update(
+            {
+                "level": self.config.logging.level,
+                "file": str(self.run_logger.path) if self.run_logger and self.run_logger.path else None,
+                "file_enabled": bool(self.run_logger and self.run_logger.file_enabled),
+                "console": self.config.logging.console,
+                "retention_days": self.config.logging.retention_days,
+                "max_attempt_rows_per_run": self.config.logging.max_attempt_rows_per_run,
+                "auxiliary_text_log": "non_authoritative",
+                "authority": "sqlite:request_attempts+run_events",
+            }
+        )
+        return stats
 
     def _site_plan(self, discovery: Discovery, total_items: dict, http: dict) -> dict:
         categories = max(0, len(discovery.category_urls))
@@ -904,8 +1115,10 @@ class Orchestrator:
         measured_enrich = (
             self.enrichment_elapsed / len(self.enrichment) if self.enrichment else None
         )
-        listing_pages = math.ceil(product_urls / 12) if product_urls else 0
-        listing_seconds = (listing_pages + categories) / rate
+        # Pagination is disabled (P0): one first-page load per discovered
+        # category, plus its subcategory pages (already counted in the sitemap).
+        listing_pages = categories
+        listing_seconds = listing_pages / rate
         detail_per_request = max(measured_detail or 1.2, 1.0 / rate)
         detail_seconds = product_urls * detail_per_request
         enrich_per_request = max(measured_enrich or 8.0, 1.0 / rate)
@@ -921,14 +1134,14 @@ class Orchestrator:
                 "categories_discovered": categories,
                 "products_in_sitemap": product_urls,
                 "rate_limit_per_host_per_second": rate,
-                "listing_page_size_assumption": 12,
+                "listing_policy": "first_pages_only_no_pagination",
                 "measured_detail_seconds": round(measured_detail, 3) if measured_detail else None,
                 "measured_enrichment_seconds": round(measured_enrich, 3) if measured_enrich else None,
                 "sampled_enrichment_per_category": self.config.enrichment.sample_per_category,
                 "assumed_cost_usd_per_hour": 0.10,
             },
             "estimate": {
-                "listing_requests": listing_pages + categories,
+                "listing_requests": listing_pages,
                 "detail_requests": product_urls,
                 "browser_enrichment_requests_all_products": product_urls,
                 "sampled_enrichment_requests": sampled_enrich_requests,
@@ -957,6 +1170,8 @@ class Orchestrator:
             "Public-site layout can change; JSON-LD is the primary contract and HTML is secondary.",
             "Browser enrichment is sampled per category by design, not run for every product.",
             "robots.txt is re-read per run; an unreachable rules file fails closed for the affected host.",
+            "Pagination is permanently disabled (P0: Next navigates to ?page=N, which robots denies); "
+            "coverage is limited to the compliant first pages of the parent and subcategories.",
         ]
         if status != "completed":
             limitations.append("One or more categories are partial; see category reasons.")
@@ -1037,4 +1252,11 @@ class Orchestrator:
         )
         outputs = export_run(self.storage, self.run_id, self.config, report)
         report["outputs"] = {key: str(value) for key, value in outputs.items()}
+        if self.run_logger:
+            self.run_logger.event(
+                "export_complete",
+                phase="export",
+                status=status,
+                payload={"outputs": {key: str(value) for key, value in outputs.items()}},
+            )
         return outputs

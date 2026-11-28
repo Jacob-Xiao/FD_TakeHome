@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
 from .config import CrawlConfig, load_config
 from .export import export_run
+from .logschema import OUTCOMES, PHASES
 from .orchestrator import Orchestrator
 from .storage import Storage
 
@@ -53,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     crawl.add_argument("--max-pages", type=int)
     crawl.add_argument("--max-items", type=int)
     crawl.add_argument("--budget", type=float)
-    crawl.add_argument("--strategy", choices=["auto", "playwright", "api"])
+    crawl.add_argument("--strategy", choices=["auto", "playwright", "server"])
     crawl.add_argument("--no-enrichment", action="store_true")
     crawl.add_argument("--db")
     crawl.add_argument("--output")
@@ -70,7 +72,160 @@ def build_parser() -> argparse.ArgumentParser:
     plan = sub.add_parser("plan", help="discover the full site and write a task plan")
     plan.add_argument("--config", default="config/crawl.yaml")
 
+    logs = sub.add_parser("logs", help="query authoritative request_attempts as JSONL")
+    logs.add_argument("--run-id", required=True)
+    logs.add_argument("--config", default="config/crawl.yaml")
+    logs.add_argument("--db")
+    logs.add_argument("--phase", choices=sorted(PHASES))
+    logs.add_argument("--outcome", choices=sorted(OUTCOMES))
+    logs.add_argument("--limit", type=int, default=1000, help="0 means no limit")
+
+    report = sub.add_parser("report", help="read-only run summary from SQLite")
+    report.add_argument("--run-id", required=True)
+    report.add_argument("--config", default="config/crawl.yaml")
+    report.add_argument("--db")
+
     return parser
+
+
+def _open_readonly(path: Path) -> sqlite3.Connection:
+    uri = f"file:{path.as_posix()}?mode=ro"
+    connection = sqlite3.connect(uri, uri=True)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def _table_columns(connection: sqlite3.Connection, table: str) -> set[str]:
+    return {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+
+
+def _run_exists(connection: sqlite3.Connection, run_id: str) -> bool:
+    return connection.execute("SELECT 1 FROM runs WHERE run_id=?", (run_id,)).fetchone() is not None
+
+
+def _run_logs(args, config: CrawlConfig) -> int:
+    db_path = Path(args.db) if args.db else config.db_file()
+    if not db_path.exists():
+        print(f"database not found: {db_path}", file=sys.stderr)
+        return 2
+    connection = _open_readonly(db_path)
+    try:
+        if not _run_exists(connection, args.run_id):
+            print(f"run not found: {args.run_id}", file=sys.stderr)
+            return 2
+        columns = _table_columns(connection, "request_attempts")
+        duration = "duration_ms" if "duration_ms" in columns else "NULL AS duration_ms"
+        query = (
+            "SELECT id, run_id, item_id, category_id, phase, url_scrubbed, attempt, "
+            f"status_code, outcome, reason, delay_ms, {duration}, created_at "
+            "FROM request_attempts WHERE run_id=?"
+        )
+        params: list = [args.run_id]
+        if args.phase:
+            query += " AND phase=?"
+            params.append(args.phase)
+        if args.outcome:
+            query += " AND outcome=?"
+            params.append(args.outcome)
+        query += " ORDER BY id"
+        if args.limit and args.limit > 0:
+            query += " LIMIT ?"
+            params.append(args.limit)
+        for row in connection.execute(query, tuple(params)):
+            print(json.dumps(dict(row), ensure_ascii=False, separators=(",", ":")))
+        return 0
+    finally:
+        connection.close()
+
+
+def _run_report(args, config: CrawlConfig) -> int:
+    db_path = Path(args.db) if args.db else config.db_file()
+    if not db_path.exists():
+        print(f"database not found: {db_path}", file=sys.stderr)
+        return 2
+    connection = _open_readonly(db_path)
+    try:
+        row = connection.execute("SELECT * FROM runs WHERE run_id=?", (args.run_id,)).fetchone()
+        if not row:
+            print(f"run not found: {args.run_id}", file=sys.stderr)
+            return 2
+        categories = []
+        for item in connection.execute(
+            "SELECT category_id, name, status, reasons_json, pages_visited, published_total, "
+            "cards_raw, cards_valid, cards_promo, duplicate_refs, details_ok, details_failed "
+            "FROM run_categories WHERE run_id=? ORDER BY name",
+            (args.run_id,),
+        ).fetchall():
+            entry = dict(item)
+            entry["reasons"] = json.loads(entry.pop("reasons_json") or "[]")
+            categories.append(entry)
+        item_counts = {
+            item["status"]: item["n"]
+            for item in connection.execute(
+                "SELECT status, COUNT(*) n FROM run_items WHERE run_id=? GROUP BY status",
+                (args.run_id,),
+            ).fetchall()
+        }
+        columns = _table_columns(connection, "request_attempts")
+        duration = "duration_ms" if "duration_ms" in columns else "NULL"
+        attempt_rows = connection.execute(
+            "SELECT phase, outcome, COUNT(*) n, "
+            f"MIN({duration}) min_ms, MAX({duration}) max_ms "
+            "FROM request_attempts WHERE run_id=? GROUP BY phase, outcome",
+            (args.run_id,),
+        ).fetchall()
+        by_phase: dict[str, int] = {}
+        by_outcome: dict[str, int] = {}
+        for attempt in attempt_rows:
+            by_phase[attempt["phase"]] = by_phase.get(attempt["phase"], 0) + attempt["n"]
+            by_outcome[attempt["outcome"]] = by_outcome.get(attempt["outcome"], 0) + attempt["n"]
+        total_rows = sum(by_outcome.values())
+        events = {
+            item["kind"]: item["n"]
+            for item in connection.execute(
+                "SELECT kind, COUNT(*) n FROM run_events WHERE run_id=? GROUP BY kind",
+                (args.run_id,),
+            ).fetchall()
+        }
+        manifest = connection.execute(
+            "SELECT path, sha256, item_count, generated_at FROM run_manifests WHERE run_id=?",
+            (args.run_id,),
+        ).fetchone()
+        truncated_row = connection.execute(
+            "SELECT value FROM checkpoint_meta WHERE run_id=? AND key=?",
+            (args.run_id, "attempts_truncated"),
+        ).fetchone()
+        truncated = bool(truncated_row and truncated_row["value"] not in ("false", "0", "null"))
+        summary = {
+            "run_id": row["run_id"],
+            "status": row["status"],
+            "strategy": row["strategy"],
+            "started_at": row["started_at"],
+            "updated_at": row["updated_at"],
+            "degradation_level": row["degradation_level"],
+            "categories": categories,
+            "totals": {"items_by_status": item_counts, "items": sum(item_counts.values())},
+            "http": {
+                "source": "request_attempts",
+                "rows": total_rows,
+                "attempts": sum(count for outcome, count in by_outcome.items() if outcome != "backoff"),
+                "retries": by_outcome.get("retry", 0),
+                "outcomes": by_outcome,
+                "phases": by_phase,
+            },
+            "logging": {
+                "request_attempts": total_rows,
+                "run_events": sum(events.values()),
+                "by_kind": events,
+                "truncated": truncated,
+                "authority": "sqlite:request_attempts+run_events",
+            },
+            "manifest": dict(manifest) if manifest else None,
+        }
+        _print(summary)
+        return 0
+    finally:
+        connection.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -147,6 +302,12 @@ def main(argv: list[str] | None = None) -> int:
         result = orchestrator.plan_only()
         _print({"run_id": result["run_id"], "site_plan": result["site_plan"], "plan": result["plan"]})
         return 0
+
+    if args.command == "logs":
+        return _run_logs(args, config)
+
+    if args.command == "report":
+        return _run_report(args, config)
 
     parser.error("unknown command")
     return 2

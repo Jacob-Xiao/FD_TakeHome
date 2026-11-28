@@ -1,9 +1,9 @@
 {
-  "run_id": "20261128T010507Z-9d3955",
-  "status": "completed",
-  "started_at": "2026-11-28T01:05:07+00:00",
-  "finished_at": "2026-11-28T01:08:46+00:00",
-  "duration_seconds": 219.176,
+  "run_id": "20261128T040307Z-284238",
+  "status": "partial",
+  "started_at": "2026-11-28T04:03:07+00:00",
+  "finished_at": "2026-11-28T04:06:14+00:00",
+  "duration_seconds": 186.614,
   "strategy": {
     "gloves": "playwright",
     "sutures-surgical-products": "playwright"
@@ -45,52 +45,68 @@
       "category_id": "gloves",
       "name": "Dental Exam Gloves",
       "url": "https://www.safcodental.com/catalog/gloves",
-      "status": "complete",
-      "reasons": [],
-      "pages_visited": 8,
-      "page_range": "1-8",
+      "status": "partial",
+      "reasons": [
+        "pagination_disallowed"
+      ],
+      "pages_visited": 7,
+      "page_range": "1-7",
       "published_total": 92,
-      "cards_raw": 92,
-      "cards_valid": 92,
-      "cards_promo": 0,
+      "cards_raw": 58,
+      "cards_valid": 51,
+      "cards_promo": 7,
       "cards_invalid": 0,
-      "refs_unique": 92,
-      "duplicate_refs": 0,
-      "details_ok": 92,
+      "refs_unique": 39,
+      "duplicate_refs": 12,
+      "compliant_total": 39,
+      "compliant_coverage": 1.0,
+      "total_published": 92,
+      "pagination_disallowed": true,
+      "listing_pages": 7,
+      "subcategory_pages": 6,
+      "details_ok": 39,
       "details_failed": 0,
       "merged": 0,
-      "last_page_evidence": "algolia_page_8_of_8",
-      "algolia_pages": 8
+      "last_page_evidence": "pagination_disallowed",
+      "algolia_pages": null
     },
     {
       "category_id": "sutures-surgical-products",
       "name": "Sutures & Surgical Products",
       "url": "https://www.safcodental.com/catalog/sutures-surgical-products",
-      "status": "complete",
-      "reasons": [],
-      "pages_visited": 5,
-      "page_range": "1-5",
+      "status": "partial",
+      "reasons": [
+        "pagination_disallowed"
+      ],
+      "pages_visited": 9,
+      "page_range": "1-9",
       "published_total": 56,
-      "cards_raw": 56,
-      "cards_valid": 56,
-      "cards_promo": 0,
+      "cards_raw": 71,
+      "cards_valid": 62,
+      "cards_promo": 9,
       "cards_invalid": 0,
-      "refs_unique": 56,
-      "duplicate_refs": 0,
-      "details_ok": 56,
+      "refs_unique": 50,
+      "duplicate_refs": 12,
+      "compliant_total": 50,
+      "compliant_coverage": 1.0,
+      "total_published": 56,
+      "pagination_disallowed": true,
+      "listing_pages": 9,
+      "subcategory_pages": 8,
+      "details_ok": 50,
       "details_failed": 0,
       "merged": 0,
-      "last_page_evidence": "algolia_page_5_of_5",
-      "algolia_pages": 5
+      "last_page_evidence": "pagination_disallowed",
+      "algolia_pages": null
     }
   ],
   "totals": {
-    "products": 148,
-    "variants": 810,
-    "category_links": 148,
-    "items": 148,
+    "products": 89,
+    "variants": 553,
+    "category_links": 89,
+    "items": 89,
     "items_by_status": {
-      "ok": 148
+      "ok": 89
     },
     "deferred": 0,
     "circuit_open": 0,
@@ -101,8 +117,8 @@
   "fields": [
     {
       "field": "product_name",
-      "applicable": 148,
-      "observed": 148,
+      "applicable": 89,
+      "observed": 89,
       "missing": 0,
       "not_present": 0,
       "failed": 0,
@@ -110,8 +126,8 @@
     },
     {
       "field": "brand",
-      "applicable": 148,
-      "observed": 148,
+      "applicable": 89,
+      "observed": 89,
       "missing": 0,
       "not_present": 0,
       "failed": 0,
@@ -119,8 +135,8 @@
     },
     {
       "field": "sku",
-      "applicable": 148,
-      "observed": 148,
+      "applicable": 89,
+      "observed": 89,
       "missing": 0,
       "not_present": 0,
       "failed": 0,
@@ -128,8 +144,8 @@
     },
     {
       "field": "category_hierarchy",
-      "applicable": 148,
-      "observed": 148,
+      "applicable": 89,
+      "observed": 89,
       "missing": 0,
       "not_present": 0,
       "failed": 0,
@@ -137,8 +153,8 @@
     },
     {
       "field": "product_url",
-      "applicable": 148,
-      "observed": 148,
+      "applicable": 89,
+      "observed": 89,
       "missing": 0,
       "not_present": 0,
       "failed": 0,
@@ -146,8 +162,8 @@
     },
     {
       "field": "price",
-      "applicable": 148,
-      "observed": 148,
+      "applicable": 89,
+      "observed": 89,
       "missing": 0,
       "not_present": 0,
       "failed": 0,
@@ -155,17 +171,17 @@
     },
     {
       "field": "unit_pack",
-      "applicable": 148,
-      "observed": 118,
-      "missing": 30,
+      "applicable": 89,
+      "observed": 63,
+      "missing": 26,
       "not_present": 0,
       "failed": 0,
       "not_attempted": 0
     },
     {
       "field": "availability",
-      "applicable": 148,
-      "observed": 148,
+      "applicable": 89,
+      "observed": 89,
       "missing": 0,
       "not_present": 0,
       "failed": 0,
@@ -173,8 +189,8 @@
     },
     {
       "field": "description",
-      "applicable": 148,
-      "observed": 148,
+      "applicable": 89,
+      "observed": 89,
       "missing": 0,
       "not_present": 0,
       "failed": 0,
@@ -182,17 +198,17 @@
     },
     {
       "field": "specifications",
-      "applicable": 148,
+      "applicable": 89,
       "observed": 0,
       "missing": 0,
-      "not_present": 148,
+      "not_present": 89,
       "failed": 0,
       "not_attempted": 0
     },
     {
       "field": "images",
-      "applicable": 148,
-      "observed": 148,
+      "applicable": 89,
+      "observed": 89,
       "missing": 0,
       "not_present": 0,
       "failed": 0,
@@ -200,34 +216,56 @@
     },
     {
       "field": "alternatives",
-      "applicable": 148,
-      "observed": 0,
+      "applicable": 89,
+      "observed": 4,
       "missing": 0,
       "not_present": 0,
-      "failed": 4,
-      "not_attempted": 144
+      "failed": 0,
+      "not_attempted": 85
     }
   ],
+  "specifications_null_rate": 1.0,
+  "compliance": {
+    "pagination_requests": 0,
+    "pagination_disallowed_categories": [
+      "gloves",
+      "sutures-surgical-products"
+    ],
+    "compliant_coverage": {
+      "gloves": 1.0,
+      "sutures-surgical-products": 1.0
+    },
+    "pagination_policy": "first_pages_only_no_next"
+  },
   "recommendations": {
     "attempted": 4,
-    "found": 0,
+    "found": 4,
     "not_present": 0,
-    "failed": 4,
-    "not_attempted": 144
+    "failed": 0,
+    "not_attempted": 85,
+    "duration_ms": {
+      "count": 4,
+      "min": 7375,
+      "max": 7888,
+      "avg": 7602.5
+    }
   },
   "http": {
-    "attempts": 166,
+    "source": "request_attempts",
+    "rows": 112,
+    "attempts": 112,
     "retries": 0,
     "outcomes": {
-      "success": 166
+      "success": 112
     },
     "http_status": {
-      "200": 166
+      "200": 92
     },
     "phases": {
-      "detail": 148,
+      "detail": 89,
       "discovery": 3,
-      "listing": 15
+      "enrichment": 4,
+      "listing": 16
     }
   },
   "circuit": {
@@ -289,9 +327,9 @@
     "skipped_levels": []
   },
   "robots": {
-    "checks": 1372,
-    "allowed": 1207,
-    "denied": 165,
+    "checks": 2855,
+    "allowed": 2442,
+    "denied": 413,
     "hosts": {
       "www.safcodental.com": {
         "status": 200,
@@ -313,10 +351,10 @@
         "reason": "absent_allow_all",
         "rules_loaded": true
       },
-      "js.hs-banner.com": {
-        "status": 404,
-        "reason": "absent_allow_all",
-        "rules_loaded": true
+      "js.hs-analytics.net": {
+        "status": 400,
+        "reason": "unavailable_fail_closed",
+        "rules_loaded": false
       },
       "js.hubspot.com": {
         "status": 200,
@@ -328,10 +366,10 @@
         "reason": "parsed",
         "rules_loaded": true
       },
-      "js.hs-analytics.net": {
-        "status": 400,
-        "reason": "unavailable_fail_closed",
-        "rules_loaded": false
+      "js.hs-banner.com": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
       },
       "cta-service-cms2.hubspot.com": {
         "status": 200,
@@ -353,11 +391,6 @@
         "reason": "absent_allow_all",
         "rules_loaded": true
       },
-      "cdn-widgetsrepository.yotpo.com": {
-        "status": 404,
-        "reason": "absent_allow_all",
-        "rules_loaded": true
-      },
       "commerce.adobedc.net": {
         "status": 200,
         "reason": "parsed",
@@ -366,6 +399,11 @@
       "perf-na1.hsforms.com": {
         "status": 200,
         "reason": "parsed",
+        "rules_loaded": true
+      },
+      "cdn-widgetsrepository.yotpo.com": {
+        "status": 404,
+        "reason": "absent_allow_all",
         "rules_loaded": true
       },
       "commerce.adobe.io": {
@@ -433,12 +471,12 @@
         "reason": "parsed",
         "rules_loaded": true
       },
-      "googleads.g.doubleclick.net": {
+      "www.facebook.com": {
         "status": 200,
         "reason": "parsed",
         "rules_loaded": true
       },
-      "www.facebook.com": {
+      "googleads.g.doubleclick.net": {
         "status": 200,
         "reason": "parsed",
         "rules_loaded": true
@@ -458,7 +496,22 @@
         "reason": "parsed",
         "rules_loaded": true
       },
-      "t.clarity.ms": {
+      "u.clarity.ms": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "api-cdn.yotpo.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "p.yotpoapi.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "j.clarity.ms": {
         "status": 404,
         "reason": "absent_allow_all",
         "rules_loaded": true
@@ -487,21 +540,6 @@
         "status": 404,
         "reason": "absent_allow_all",
         "rules_loaded": true
-      },
-      "api-cdn.yotpo.com": {
-        "status": 200,
-        "reason": "parsed",
-        "rules_loaded": true
-      },
-      "p.yotpoapi.com": {
-        "status": 200,
-        "reason": "parsed",
-        "rules_loaded": true
-      },
-      "g.clarity.ms": {
-        "status": 404,
-        "reason": "absent_allow_all",
-        "rules_loaded": true
       }
     },
     "denied_examples": [
@@ -512,7 +550,7 @@
         "reason": "robots_deny"
       },
       {
-        "url": "https://js.hs-analytics.net/analytics/1795827600000/21944014.js",
+        "url": "https://js.hs-analytics.net/analytics/1795838400000/21944014.js",
         "host": "js.hs-analytics.net",
         "allowed": false,
         "reason": "unavailable_fail_closed"
@@ -542,7 +580,7 @@
         "reason": "robots_deny"
       },
       {
-        "url": "https://perf-na1.hsforms.com/embed/v3/counters.gif?key=%2A%2A%2A&value=1",
+        "url": "https://perf-na1.hsforms.com/embed/v3/counters.gif?key=***&value=1",
         "host": "perf-na1.hsforms.com",
         "allowed": false,
         "reason": "robots_deny"
@@ -567,7 +605,9 @@
       }
     ]
   },
-  "reasons": {},
+  "reasons": {
+    "pagination_disallowed": 2
+  },
   "backfill": {
     "requeued": 0,
     "pending": 0,
@@ -578,33 +618,33 @@
       "categories_discovered": 173,
       "products_in_sitemap": 3980,
       "rate_limit_per_host_per_second": 1.0,
-      "listing_page_size_assumption": 12,
-      "measured_detail_seconds": 0.995,
-      "measured_enrichment_seconds": 9.693,
+      "listing_policy": "first_pages_only_no_pagination",
+      "measured_detail_seconds": 0.991,
+      "measured_enrichment_seconds": 8.08,
       "sampled_enrichment_per_category": 2,
       "assumed_cost_usd_per_hour": 0.1
     },
     "estimate": {
-      "listing_requests": 505,
+      "listing_requests": 173,
       "detail_requests": 3980,
       "browser_enrichment_requests_all_products": 3980,
       "sampled_enrichment_requests": 346,
-      "listing_hours": 0.14,
+      "listing_hours": 0.05,
       "detail_hours": 1.11,
-      "enrichment_hours_all_products": 10.72,
-      "total_hours_exhaustive_enrichment": 11.96,
+      "enrichment_hours_all_products": 8.93,
+      "total_hours_exhaustive_enrichment": 10.09,
       "total_hours_exhaustive_range": [
-        8.37,
-        15.55
+        7.06,
+        13.11
       ],
-      "assumed_cost_usd_exhaustive": 1.2,
-      "sampled_enrichment_hours": 0.93,
-      "total_hours_sampled_enrichment": 2.18,
+      "assumed_cost_usd_exhaustive": 1.01,
+      "sampled_enrichment_hours": 0.78,
+      "total_hours_sampled_enrichment": 1.93,
       "total_hours_sampled_range": [
-        1.52,
-        2.83
+        1.35,
+        2.51
       ],
-      "assumed_cost_usd_sampled": 0.22
+      "assumed_cost_usd_sampled": 0.19
     },
     "notes": [
       "Detail and enrichment timings are scaled from this run's measured sample.",
@@ -613,10 +653,71 @@
       "Sitemap count is a scale reference; active SKU count may differ."
     ]
   },
+  "logging": {
+    "request_attempts": 112,
+    "attempts_non_backoff": 112,
+    "by_phase": {
+      "detail": 89,
+      "discovery": 3,
+      "enrichment": 4,
+      "listing": 16
+    },
+    "by_outcome": {
+      "success": 112
+    },
+    "duration_ms": {
+      "count": 112,
+      "min": 118,
+      "max": 7888,
+      "avg": 1486.2,
+      "p95": 3920
+    },
+    "phase_duration_ms": {
+      "detail": {
+        "count": 89,
+        "min": 118,
+        "max": 968,
+        "avg": 845.6
+      },
+      "discovery": {
+        "count": 3,
+        "min": 227,
+        "max": 1011,
+        "avg": 728.7
+      },
+      "enrichment": {
+        "count": 4,
+        "min": 7375,
+        "max": 7888,
+        "avg": 7602.5
+      },
+      "listing": {
+        "count": 16,
+        "min": 3069,
+        "max": 6548,
+        "avg": 3662.6
+      }
+    },
+    "run_events": 12,
+    "by_kind": {
+      "phase": 12
+    },
+    "truncated": false,
+    "level": "info",
+    "file": "C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD\\data\\output\\logs\\20261128T040307Z-284238\\logs\\crawl.log",
+    "file_enabled": true,
+    "console": false,
+    "retention_days": 30,
+    "max_attempt_rows_per_run": 200000,
+    "auxiliary_text_log": "non_authoritative",
+    "authority": "sqlite:request_attempts+run_events"
+  },
   "limitations": [
     "Single-process, single-scheduler prototype; no cross-process concurrency (NFR-11).",
     "Public-site layout can change; JSON-LD is the primary contract and HTML is secondary.",
     "Browser enrichment is sampled per category by design, not run for every product.",
-    "robots.txt is re-read per run; an unreachable rules file fails closed for the affected host."
+    "robots.txt is re-read per run; an unreachable rules file fails closed for the affected host.",
+    "Pagination is permanently disabled (P0: Next navigates to ?page=N, which robots denies); coverage is limited to the compliant first pages of the parent and subcategories.",
+    "One or more categories are partial; see category reasons."
   ]
 }

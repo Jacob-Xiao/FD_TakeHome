@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -111,6 +112,102 @@ def find_product_jsonld(graphs: list[dict]) -> dict | None:
     if with_offers:
         return with_offers[0]
     return products[0] if products else None
+
+
+@dataclass
+class ListingPayload:
+    cards: list[CardObservation] = field(default_factory=list)
+    subcategories: list[dict] = field(default_factory=list)
+    itemlist_count: int | None = None
+    dom_anchors: int = 0
+    dom_promo: int = 0
+    category_path: str | None = None
+
+
+def parse_listing_payload(page: str, base_url: str) -> ListingPayload:
+    """Parse the authoritative JSON-LD ``#itemlist`` plus a DOM cross-check.
+
+    Server JSON-LD is the product set (12 items, no clearance promo). DOM
+    anchors are only a rendering cross-check; anchors outside the JSON-LD set
+    are counted as promo/invalid evidence and are never ingested.
+    """
+    payload = ListingPayload()
+    graphs = parse_jsonld(page)
+    itemlists = [g for g in graphs if str(g.get("@type")) == "ItemList"]
+    main = next((g for g in itemlists if "#itemlist" in str(g.get("@id", ""))), None)
+    sub = next((g for g in itemlists if "subcategory" in str(g.get("@id", ""))), None)
+    if main:
+        payload.itemlist_count = main.get("numberOfItems")
+        position = 0
+        for element in main.get("itemListElement") or []:
+            if not isinstance(element, dict):
+                continue
+            item = element.get("item") if isinstance(element.get("item"), dict) else {}
+            url = element.get("url") or item.get("url")
+            canonical = canonicalize_product_url(str(url or ""), base=base_url)
+            offers = item.get("offers") if isinstance(item.get("offers"), dict) else {}
+            image = item.get("image")
+            if isinstance(image, list):
+                image = image[0] if image else None
+            brand = item.get("brand")
+            if isinstance(brand, dict):
+                brand = brand.get("name")
+            price = offers.get("price")
+            position += 1
+            payload.cards.append(
+                CardObservation(
+                    url=str(url) if url else None,
+                    canonical_url=canonical,
+                    name=normalize_space(item.get("name")),
+                    brand=normalize_space(brand),
+                    price_text=f"${price}" if price is not None else None,
+                    image_url=normalize_space(image),
+                    position=position,
+                    is_promo=False,
+                    reason=None if canonical else "invalid_product_link",
+                )
+            )
+    if sub:
+        for element in sub.get("itemListElement") or []:
+            item = element.get("item") if isinstance(element, dict) else None
+            if isinstance(item, dict) and item.get("url"):
+                payload.subcategories.append(
+                    {"name": normalize_space(item.get("name")), "url": item.get("url")}
+                )
+    try:
+        tree = lxml_html.fromstring(page)
+        scopes = tree.xpath(
+            '//*[@id="instant-search-results-container"] | //*[@id="category-product-aggregated"]'
+        )
+        anchors = []
+        seen_hrefs: set[str] = set()
+        for scope in scopes:
+            for anchor in scope.xpath('.//a[contains(@href,"/product/")]'):
+                href = anchor.get("href") or ""
+                if href and href not in seen_hrefs:
+                    seen_hrefs.add(href)
+                    anchors.append(anchor)
+        payload.dom_anchors = len(anchors)
+        known = {card.canonical_url for card in payload.cards if card.canonical_url}
+        promo = 0
+        for anchor in anchors:
+            canonical = canonicalize_product_url(anchor.get("href") or "", base=base_url)
+            if canonical and canonical not in known:
+                promo += 1
+        payload.dom_promo = promo
+    except Exception:
+        pass
+    for graph in graphs:
+        if str(graph.get("@type")) == "BreadcrumbList":
+            names = [
+                str(element.get("name"))
+                for element in graph.get("itemListElement") or []
+                if isinstance(element, dict) and element.get("name")
+            ]
+            if names:
+                payload.category_path = " > ".join(names)
+                break
+    return payload
 
 
 def classify(status: int, page: str, final_url: str | None = None) -> PageType:

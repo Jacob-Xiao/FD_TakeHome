@@ -22,7 +22,7 @@ from .config import CrawlConfig
 from .models import AttemptRecord, FetchResult, ItemStatus, PageType
 from .retry import backoff_delay, classify, is_neutral, parse_retry_after
 from .storage import Storage
-from .util import Clock, RobotsCheck, RobotsRules, iso, scrub_url
+from .util import Clock, RobotsCheck, RobotsRules, is_pagination_url, iso, scrub_url
 
 
 class HostRateLimiter:
@@ -157,6 +157,7 @@ class FetchClient:
         deadline_wall: datetime,
         transport: httpx.BaseTransport | None = None,
         rng: random.Random | None = None,
+        run_logger: Any | None = None,
     ) -> None:
         self.config = config
         self.clock = clock
@@ -165,6 +166,7 @@ class FetchClient:
         self.robots = robots
         self.circuit = circuit
         self.deadline_wall = deadline_wall
+        self.run_logger = run_logger
         self.limiter = HostRateLimiter(config.http.rate_limit_per_host_per_second, clock)
         self.rng = rng or random.Random(config.run.seed)
         self.client = httpx.Client(
@@ -192,6 +194,7 @@ class FetchClient:
         delay_ms: int,
         item_id: str | None,
         category_id: str | None,
+        duration_ms: int = 0,
     ) -> None:
         self.storage.record_attempt(
             self.run_id,
@@ -205,6 +208,7 @@ class FetchClient:
             item_id=item_id,
             category_id=category_id,
             now=self.clock.now(),
+            duration_ms=duration_ms,
         )
 
     def _do_request(
@@ -248,29 +252,70 @@ class FetchClient:
         json_body: Any = None,
     ) -> FetchResult:
         host = self.host_of(url)
+        started = self.clock.monotonic()
+
+        def elapsed_ms() -> int:
+            return int((self.clock.monotonic() - started) * 1000)
+
+        def log(*args, **kwargs):
+            kwargs["duration_ms"] = elapsed_ms()
+            self._log_attempt(*args, **kwargs)
+
+        circuit_mark = len(self.circuit.events)
+
+        def result(**kwargs) -> FetchResult:
+            self._persist_circuit_events(circuit_mark)
+            kwargs.setdefault("duration_ms", elapsed_ms())
+            item = FetchResult(**kwargs)
+            if self.run_logger is not None:
+                self.run_logger.event(
+                    "request_terminal",
+                    outcome=item.outcome,
+                    phase=phase,
+                    category_id=category_id,
+                    item_id=item_id,
+                    url=url,
+                    duration_ms=item.duration_ms,
+                    status=item.reason,
+                    reason=item.reason,
+                    payload={"status_code": item.status_code, "logical_attempts": len(item.attempts)},
+                )
+            return item
+
+        if is_pagination_url(url):
+            # P0: the site's Next is a navigation to ?page=N (robots-denied);
+            # ?p/?product_list_limit are not compliant full-list entries.
+            log(phase, url, 0, "robots_denied", None, "pagination_disallowed", 0, item_id, category_id)
+            self.storage.add_event(
+                self.run_id, "phase", status="pagination_disallowed",
+                reason="pagination_disallowed", category_id=category_id,
+                url_scrubbed=scrub_url(url), now=self.clock.now(),
+            )
+            return result(ok=False, outcome="robots_denied", url=url, reason="pagination_disallowed")
+
         checks = self.robots.check(url)
         if not checks.allowed:
-            self._log_attempt(phase, url, 0, "robots_denied", None, checks.reason, 0, item_id, category_id)
+            log(phase, url, 0, "robots_denied", None, checks.reason, 0, item_id, category_id)
             self.storage.add_event(
                 self.run_id, "request", status="robots_denied", reason=checks.reason,
                 category_id=category_id, url_scrubbed=scrub_url(url), now=self.clock.now(),
             )
-            return FetchResult(ok=False, outcome="robots_denied", url=url, reason=checks.reason)
+            return result(ok=False, outcome="robots_denied", url=url, reason=checks.reason)
 
         gate = self.circuit.preflight(host, category_id, self.clock.now())
         if not gate.allow:
             if gate.reason == "host_open":
                 # Host pause: wait for cooldown, then run the single probe.
                 if not self._wait_for_probe(host, category_id):
-                    return FetchResult(ok=False, outcome="circuit_open", url=url, reason=gate.reason)
+                    return result(ok=False, outcome="circuit_open", url=url, reason=gate.reason)
             elif gate.reason in (
                 "host_half_open_probe_pending",
                 "category_half_open_probe_pending",
             ):
                 pass  # the single probe path below is allowed to proceed
             else:
-                self._log_attempt(phase, url, 0, "circuit_open", None, gate.reason, 0, item_id, category_id)
-                return FetchResult(ok=False, outcome="circuit_open", url=url, reason=gate.reason)
+                log(phase, url, 0, "circuit_open", None, gate.reason, 0, item_id, category_id)
+                return result(ok=False, outcome="circuit_open", url=url, reason=gate.reason)
 
         scope = probe_scope
         epoch = self.circuit.epoch_for(host, category_id)
@@ -286,8 +331,8 @@ class FetchClient:
                 scope, host if scope == "host" else category_id, host, category_id, self.clock.now()
             )
             if probe_epoch is None:
-                self._log_attempt(phase, url, 0, "circuit_open", None, reason, 0, item_id, category_id)
-                return FetchResult(ok=False, outcome="circuit_open", url=url, reason=reason)
+                log(phase, url, 0, "circuit_open", None, reason, 0, item_id, category_id)
+                return result(ok=False, outcome="circuit_open", url=url, reason=reason)
             epoch = probe_epoch
             allow_retry = False
 
@@ -303,11 +348,18 @@ class FetchClient:
             outcome = self._do_request(method, url, headers=headers, json_body=json_body)
             if outcome.error:
                 kind, reason = self._network_decision(outcome.error)
-                self._log_attempt(phase, url, attempt, kind, None, reason, 0, item_id, category_id)
+                log(phase, url, attempt, kind, None, reason, 0, item_id, category_id)
                 last_error = outcome.error
                 if kind == "retry" and attempt < max_attempts:
                     delay = backoff_delay(attempt, self.config.http, self.rng)
-                    self._log_attempt(phase, url, attempt, "backoff", None, reason, int(delay * 1000), item_id, category_id)
+                    log(phase, url, attempt, "backoff", None, reason, int(delay * 1000), item_id, category_id)
+                    if self.run_logger is not None:
+                        self.run_logger.event(
+                            "request_attempt", level="debug", outcome="backoff", phase=phase,
+                            category_id=category_id, item_id=item_id, url=url,
+                            duration_ms=elapsed_ms(), status=reason,
+                            payload={"attempt": attempt, "delay_ms": int(delay * 1000)},
+                        )
                     self.clock.sleep(delay)
                     continue
                 decision = "failed"
@@ -326,13 +378,20 @@ class FetchClient:
             )
             decision = verdict.kind
             if verdict.kind == "success":
-                self._log_attempt(phase, url, attempt, "success", outcome.status_code, verdict.reason, 0, item_id, category_id)
+                log(phase, url, attempt, "success", outcome.status_code, verdict.reason, 0, item_id, category_id)
                 break
             if verdict.kind == "retry":
-                self._log_attempt(phase, url, attempt, "retry", outcome.status_code, verdict.reason, 0, item_id, category_id)
+                log(phase, url, attempt, "retry", outcome.status_code, verdict.reason, 0, item_id, category_id)
                 if attempt < max_attempts:
                     delay = backoff_delay(attempt, self.config.http, self.rng)
-                    self._log_attempt(phase, url, attempt, "backoff", outcome.status_code, verdict.reason, int(delay * 1000), item_id, category_id)
+                    log(phase, url, attempt, "backoff", outcome.status_code, verdict.reason, int(delay * 1000), item_id, category_id)
+                    if self.run_logger is not None:
+                        self.run_logger.event(
+                            "request_attempt", level="debug", outcome="backoff", phase=phase,
+                            category_id=category_id, item_id=item_id, url=url,
+                            duration_ms=elapsed_ms(), status=verdict.reason,
+                            payload={"attempt": attempt, "delay_ms": int(delay * 1000)},
+                        )
                     self.clock.sleep(delay)
                     continue
                 decision = "failed"
@@ -342,8 +401,8 @@ class FetchClient:
                     outcome.headers.get("retry-after"), self.clock.now(), self.config.http.retry_after_cap_seconds
                 )
                 retry_at = min(retry_at, self.deadline_wall) if retry_at else self.deadline_wall
-                self._log_attempt(phase, url, attempt, "deferred", outcome.status_code, verdict.reason, 0, item_id, category_id)
-                return FetchResult(
+                log(phase, url, attempt, "deferred", outcome.status_code, verdict.reason, 0, item_id, category_id)
+                return result(
                     ok=False,
                     outcome="deferred",
                     url=url,
@@ -354,7 +413,7 @@ class FetchClient:
                     attempts=attempts,
                 )
             # gone / blocked / failed terminate immediately
-            self._log_attempt(phase, url, attempt, verdict.kind, outcome.status_code, verdict.reason, 0, item_id, category_id)
+            log(phase, url, attempt, verdict.kind, outcome.status_code, verdict.reason, 0, item_id, category_id)
             break
 
         now = self.clock.now()
@@ -366,7 +425,7 @@ class FetchClient:
                     self.run_id, "circuit", status="probe_success", scope=scope,
                     reason="probe_success", payload={"closed_categories": closed}, now=now,
                 )
-            return FetchResult(
+            return result(
                 ok=True,
                 outcome="success",
                 url=url,
@@ -382,7 +441,7 @@ class FetchClient:
             if scope:
                 self.circuit.record_probe(scope, host if scope == "host" else category_id, host, category_id, epoch, True, now,
                                           detail={"status": last_status, "note": "4xx_probe_counts_as_recovered"})
-            return FetchResult(ok=False, outcome="gone", url=url, status_code=last_status, reason=f"http_{last_status}")
+            return result(ok=False, outcome="gone", url=url, status_code=last_status, reason=f"http_{last_status}")
 
         if decision == "blocked":
             self.circuit.record_block(host, category_id, now, reason=f"http_{last_status}")
@@ -392,7 +451,7 @@ class FetchClient:
             )
             if scope:
                 self.circuit.record_probe(scope, host if scope == "host" else category_id, host, category_id, epoch, False, now)
-            return FetchResult(ok=False, outcome="blocked", url=url, status_code=last_status, reason=f"http_{last_status}")
+            return result(ok=False, outcome="blocked", url=url, status_code=last_status, reason=f"http_{last_status}")
 
         # failed
         if scope:
@@ -408,13 +467,26 @@ class FetchClient:
                 self.circuit.record_neutral(host, category_id, epoch)
             else:
                 self.circuit.record_failure(host, category_id, epoch, now, reason=last_error or f"http_{last_status}")
-        return FetchResult(
+        return result(
             ok=False,
             outcome="failed",
             url=url,
             status_code=last_status,
             reason=last_error or f"http_{last_status}",
         )
+
+    def _persist_circuit_events(self, mark: int) -> None:
+        for event in self.circuit.events[mark:]:
+            self.storage.add_event(
+                self.run_id,
+                "circuit",
+                status=event.kind,
+                reason=event.reason,
+                scope=event.scope,
+                category_id=event.key if event.scope == "category" else None,
+                payload={"key": event.key, **event.detail},
+                now=event.at,
+            )
 
     def _wait_for_probe(self, host: str, category_id: str) -> bool:
         record = self.circuit.host_record(host)

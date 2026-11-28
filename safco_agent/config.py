@@ -55,8 +55,10 @@ class EnrichmentSettings(BaseModel):
     enabled: bool = True
     recommendations: bool = True
     sample_per_category: int = 2
-    page_wait_ms: int = 6000
-    scroll_wait_ms: int = 2500
+    page_wait_ms: int = 2000
+    scroll_steps: int = 6
+    scroll_step_px: int = 1200
+    scroll_wait_ms: int = 700
 
 
 class CategoryConfig(BaseModel):
@@ -69,6 +71,18 @@ class LlmSettings(BaseModel):
     provider: str = "none"
 
 
+class LoggingSettings(BaseModel):
+    enabled: bool = True
+    level: Literal["debug", "info", "warn", "warning", "error"] = "info"
+    file_enabled: bool = True
+    dir: str = "runs"
+    console: bool = False
+    max_bytes: int = 10 * 1024 * 1024
+    backup_count: int = 5
+    retention_days: int = 30
+    max_attempt_rows_per_run: int = 200000
+
+
 class CrawlConfig(BaseModel):
     run: RunSettings = Field(default_factory=RunSettings)
     http: HttpSettings = Field(default_factory=HttpSettings)
@@ -76,8 +90,9 @@ class CrawlConfig(BaseModel):
     degradation: DegradationSettings = Field(default_factory=DegradationSettings)
     enrichment: EnrichmentSettings = Field(default_factory=EnrichmentSettings)
     llm: LlmSettings = Field(default_factory=LlmSettings)
+    logging: LoggingSettings = Field(default_factory=LoggingSettings)
     categories: list[CategoryConfig]
-    strategy: Literal["auto", "playwright", "api"] = "auto"
+    strategy: Literal["auto", "playwright", "server"] = "auto"
     respect_robots: bool = True
     project_root: str = "."
 
@@ -86,6 +101,9 @@ class CrawlConfig(BaseModel):
 
     def output_path(self) -> Path:
         return self._resolve(self.run.output_dir)
+
+    def log_file(self, run_id: str) -> Path:
+        return self._resolve(self.logging.dir) / run_id / "logs" / "crawl.log"
 
     def _resolve(self, value: str) -> Path:
         path = Path(value)

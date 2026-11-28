@@ -23,6 +23,7 @@ SENSITIVE_PARAMS = {
     "key", "password", "passwd", "email", "e", "uenc", "form_key",
 }
 PRODUCT_PATH_RE = re.compile(r"^/product/[a-z0-9][a-z0-9\-]*$", re.I)
+PAGINATION_PARAMS = {"page", "p", "product_list_limit"}
 
 PACK_RE = re.compile(
     r"(?P<count>\d+(?:\.\d+)?)\s*(?:/|per\s+)\s*(?P<unit>box|case|pack|bag|bottle|vial|kit|pair|roll|jar|tube)\b",
@@ -103,7 +104,17 @@ def scrub_url(url: str) -> str:
     netloc = parts.netloc
     if "@" in netloc:
         netloc = "***@" + netloc.split("@", 1)[1]
-    return urlunsplit((parts.scheme, netloc, parts.path, urlencode(query), ""))
+    return urlunsplit((parts.scheme, netloc, parts.path, urlencode(query, safe="*"), ""))
+
+
+def is_pagination_url(url: str) -> bool:
+    """P0: Next navigates to ?page=N (robots-disallowed); ?p/?product_list_limit
+    are also not valid/compliant full-list entries. Never send these."""
+    try:
+        query = parse_qsl(urlsplit(url).query, keep_blank_values=True)
+    except ValueError:
+        return False
+    return any(key.lower() in PAGINATION_PARAMS for key, _ in query)
 
 
 def canonicalize_product_url(url: str, base: str | None = None) -> str | None:

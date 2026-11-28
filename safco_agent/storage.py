@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable
 
+from .logschema import normalize_event_kind, validate_outcome, validate_phase
 from .models import (
     AlternativeEntry,
     CategoryRef,
@@ -116,6 +117,11 @@ CREATE TABLE IF NOT EXISTS run_categories (
     cards_valid INTEGER NOT NULL DEFAULT 0,
     refs_unique INTEGER NOT NULL DEFAULT 0,
     duplicate_refs INTEGER NOT NULL DEFAULT 0,
+    compliant_total INTEGER,
+    compliant_coverage REAL,
+    pagination_disallowed INTEGER NOT NULL DEFAULT 0,
+    listing_pages INTEGER NOT NULL DEFAULT 0,
+    subcategory_pages INTEGER NOT NULL DEFAULT 0,
     details_ok INTEGER NOT NULL DEFAULT 0,
     details_failed INTEGER NOT NULL DEFAULT 0,
     merged INTEGER NOT NULL DEFAULT 0,
@@ -175,6 +181,7 @@ CREATE TABLE IF NOT EXISTS request_attempts (
     outcome TEXT NOT NULL,
     reason TEXT,
     delay_ms INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS circuit_state (
@@ -248,7 +255,7 @@ def _json_load(value: str | None, default):
 
 
 class Storage:
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, max_attempt_rows_per_run: int = 200000) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(str(self.path), isolation_level=None, timeout=30)
@@ -257,6 +264,22 @@ class Storage:
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA synchronous=FULL")
         self.conn.executescript(SCHEMA)
+        self.max_attempt_rows_per_run = max(0, int(max_attempt_rows_per_run))
+        self._attempt_seen: dict[str, int] = {}
+        self._attempt_truncated: set[str] = set()
+        columns = {row[1] for row in self.conn.execute("PRAGMA table_info(request_attempts)")}
+        if "duration_ms" not in columns:
+            self.conn.execute("ALTER TABLE request_attempts ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0")
+        category_columns = {row[1] for row in self.conn.execute("PRAGMA table_info(run_categories)")}
+        for name, ddl in (
+            ("compliant_total", "INTEGER"),
+            ("compliant_coverage", "REAL"),
+            ("pagination_disallowed", "INTEGER NOT NULL DEFAULT 0"),
+            ("listing_pages", "INTEGER NOT NULL DEFAULT 0"),
+            ("subcategory_pages", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if name not in category_columns:
+                self.conn.execute(f"ALTER TABLE run_categories ADD COLUMN {name} {ddl}")
 
     def close(self) -> None:
         self.conn.close()
@@ -354,13 +377,18 @@ class Storage:
             self._recompute_category(conn, run_id, category_id, observations)
 
     def _recompute_category(self, conn, run_id: str, category_id: str, observations: list[dict]) -> None:
-        cards_raw = promo = invalid = valid = dup = 0
+        cards_raw = promo = invalid = valid = 0
         urls: set[str] = set()
         published = None
+        pagination_disallowed = 0
+        subcategory_pages = 0
         pages = sorted({o.get("page") for o in observations if o.get("page") is not None})
         for obs in observations:
-            for card in obs.get("cards") or []:
-                cards_raw += 1
+            dom_anchors = obs.get("dom_anchors")
+            cards = obs.get("cards") or []
+            cards_raw += int(dom_anchors) if dom_anchors is not None and int(dom_anchors) > 0 else len(cards)
+            promo += int(obs.get("dom_promo") or 0)
+            for card in cards:
                 if card.get("is_promo"):
                     promo += 1
                 elif card.get("canonical_url"):
@@ -368,14 +396,21 @@ class Storage:
                     urls.add(card["canonical_url"])
                 else:
                     invalid += 1
-            if obs.get("total_text"):
+            if obs.get("pagination_disallowed"):
+                pagination_disallowed = 1
+            if obs.get("label") not in (None, "parent"):
+                subcategory_pages += 1
+            if obs.get("label") == "parent" and obs.get("total_text"):
+                published = obs["total_text"]
+            elif obs.get("total_text"):
                 published = max(published or 0, obs["total_text"])
         dup = valid - len(urls)
-        page_range = f"{min(pages)}-{max(pages)}" if pages else None
+        page_range = f"1-{max(pages)}" if pages else None
         conn.execute(
             """UPDATE run_categories SET pages_visited=?, page_range=?, published_total=?,
                    cards_raw=?, cards_promo=?, cards_invalid=?, cards_valid=?,
-                   refs_unique=?, duplicate_refs=?
+                   refs_unique=?, duplicate_refs=?, compliant_total=?,
+                   pagination_disallowed=?, listing_pages=?, subcategory_pages=?
                WHERE run_id=? AND category_id=?""",
             (
                 len(pages),
@@ -387,6 +422,10 @@ class Storage:
                 valid,
                 len(urls),
                 dup,
+                len(urls),
+                pagination_disallowed,
+                len(pages),
+                subcategory_pages,
                 run_id,
                 category_id,
             ),
@@ -406,9 +445,16 @@ class Storage:
                     merged += 1
             elif row["status"] in (ItemStatus.FAILED.value, ItemStatus.BLOCKED.value):
                 failed += 1
+        row = conn.execute(
+            "SELECT compliant_total FROM run_categories WHERE run_id=? AND category_id=?",
+            (run_id, category_id),
+        ).fetchone()
+        compliant_total = row["compliant_total"] if row else None
+        coverage = (ok / compliant_total) if compliant_total else None
         conn.execute(
-            "UPDATE run_categories SET details_ok=?, details_failed=?, merged=? WHERE run_id=? AND category_id=?",
-            (ok, failed, merged, run_id, category_id),
+            "UPDATE run_categories SET details_ok=?, details_failed=?, merged=?, compliant_coverage=? "
+            "WHERE run_id=? AND category_id=?",
+            (ok, failed, merged, coverage, run_id, category_id),
         )
 
     def set_category_outcome(
@@ -788,11 +834,29 @@ class Storage:
         item_id: str | None = None,
         category_id: str | None = None,
         now: datetime | None = None,
-    ) -> None:
+        duration_ms: int = 0,
+    ) -> bool:
+        """Insert one L1 row. Returns False when the per-run cap samples it out."""
+        validate_phase(phase)
+        validate_outcome(outcome)
+        seen = self._attempt_seen.get(run_id)
+        if seen is None:
+            seen = self.conn.execute(
+                "SELECT COUNT(*) n FROM request_attempts WHERE run_id=?", (run_id,)
+            ).fetchone()["n"]
+        keep = True
+        if self.max_attempt_rows_per_run and seen >= self.max_attempt_rows_per_run:
+            self._attempt_truncated.add(run_id)
+            # Deterministic cap: retain the first N attempts and mark the run
+            # as truncated so the report does not imply full fidelity.
+            keep = False
+        self._attempt_seen[run_id] = seen + 1
+        if not keep:
+            return False
         self.conn.execute(
             """INSERT INTO request_attempts (run_id, item_id, category_id, phase, url_scrubbed,
-                   attempt, status_code, outcome, reason, delay_ms, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   attempt, status_code, outcome, reason, delay_ms, duration_ms, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 run_id,
                 item_id,
@@ -802,11 +866,24 @@ class Storage:
                 attempt,
                 status_code,
                 outcome,
-                reason,
+                str(reason)[:200] if reason else reason,
                 delay_ms,
+                int(duration_ms),
                 iso(now or datetime.now().astimezone()),
             ),
         )
+        return True
+
+    def attempts_truncated(self, run_id: str) -> bool:
+        if run_id in self._attempt_truncated:
+            return True
+        row = self.conn.execute(
+            "SELECT value FROM checkpoint_meta WHERE run_id=? AND key='attempts_truncated'",
+            (run_id,),
+        ).fetchone()
+        if not row:
+            return False
+        return _json_load(row["value"], False) is True
 
     def add_event(
         self,
@@ -820,6 +897,10 @@ class Storage:
         payload: dict | None = None,
         now: datetime | None = None,
     ) -> None:
+        kind = normalize_event_kind(kind)
+        payload_json = compact_json(payload or {})
+        if len(payload_json.encode("utf-8")) > 4096:
+            payload_json = compact_json({"truncated": True, "keys": sorted((payload or {}).keys())})
         self.conn.execute(
             """INSERT INTO run_events (run_id, kind, category_id, scope, url_scrubbed,
                    status, reason, payload_json, created_at)
@@ -831,8 +912,8 @@ class Storage:
                 scope,
                 url_scrubbed,
                 status,
-                reason,
-                compact_json(payload or {}),
+                str(reason)[:200] if reason else reason,
+                payload_json,
                 iso(now or datetime.now().astimezone()),
             ),
         )
@@ -922,6 +1003,9 @@ class Storage:
         degradation: dict,
         now: datetime,
     ) -> str:
+        meta = dict(meta)
+        meta.setdefault("attempts_truncated", self.attempts_truncated(run_id))
+        meta.setdefault("max_attempt_rows_per_run", self.max_attempt_rows_per_run)
         manifest_bytes = json.dumps(
             {"run_id": run_id, "generated_at": iso(now), "items": manifest_entries},
             ensure_ascii=False,
@@ -1045,12 +1129,73 @@ class Storage:
                 (run_id,),
             ).fetchall()
         }
+        total_rows = self.conn.execute(
+            "SELECT COUNT(*) n FROM request_attempts WHERE run_id=?", (run_id,)
+        ).fetchone()["n"]
         return {
+            "source": "request_attempts",
+            "rows": total_rows,
             "attempts": attempts,
             "retries": retries,
             "outcomes": outcomes,
             "http_status": statuses,
             "phases": phases,
+        }
+
+    def logging_stats(self, run_id: str) -> dict:
+        rows = self.conn.execute(
+            "SELECT phase, outcome, duration_ms, delay_ms FROM request_attempts WHERE run_id=?",
+            (run_id,),
+        ).fetchall()
+        by_phase: dict[str, int] = {}
+        by_outcome: dict[str, int] = {}
+        durations: list[int] = []
+        phase_durations: dict[str, list[int]] = {}
+        for row in rows:
+            by_phase[row["phase"]] = by_phase.get(row["phase"], 0) + 1
+            by_outcome[row["outcome"]] = by_outcome.get(row["outcome"], 0) + 1
+            values = row["duration_ms"]
+            if values is not None:
+                durations.append(int(values))
+                phase_durations.setdefault(row["phase"], []).append(int(values))
+        durations.sort()
+
+        def percentile(values: list[int], q: float) -> int | None:
+            if not values:
+                return None
+            index = min(len(values) - 1, max(0, int(round((len(values) - 1) * q))))
+            return values[index]
+
+        event_rows = self.conn.execute(
+            "SELECT kind, COUNT(*) n FROM run_events WHERE run_id=? GROUP BY kind", (run_id,)
+        ).fetchall()
+        by_kind = {row["kind"]: row["n"] for row in event_rows}
+        return {
+            "request_attempts": len(rows),
+            "attempts_non_backoff": sum(
+                count for outcome, count in by_outcome.items() if outcome != "backoff"
+            ),
+            "by_phase": by_phase,
+            "by_outcome": by_outcome,
+            "duration_ms": {
+                "count": len(durations),
+                "min": durations[0] if durations else None,
+                "max": durations[-1] if durations else None,
+                "avg": round(sum(durations) / len(durations), 1) if durations else None,
+                "p95": percentile(durations, 0.95),
+            },
+            "phase_duration_ms": {
+                phase: {
+                    "count": len(values),
+                    "min": min(values),
+                    "max": max(values),
+                    "avg": round(sum(values) / len(values), 1),
+                }
+                for phase, values in phase_durations.items()
+            },
+            "run_events": sum(by_kind.values()),
+            "by_kind": by_kind,
+            "truncated": self.attempts_truncated(run_id),
         }
 
     def field_coverage(self, run_id: str) -> dict:
