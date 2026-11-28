@@ -1,0 +1,728 @@
+{
+  "run_id": "20261128T044033Z-6cc3a5",
+  "status": "partial",
+  "started_at": "2026-11-28T04:40:33+00:00",
+  "finished_at": "2026-11-28T04:43:05+00:00",
+  "duration_seconds": 151.54,
+  "strategy": {
+    "gloves": "playwright",
+    "sutures-surgical-products": "playwright"
+  },
+  "discovery": {
+    "sitemap_index": [
+      "https://www.safcodental.com/products.xml",
+      "https://www.safcodental.com/landing.xml",
+      "https://www.safcodental.com/index.xml",
+      "https://www.safcodental.com/blog.xml",
+      "https://www.safcodental.com/catalog.xml",
+      "https://www.safcodental.com/endodontics.xml",
+      "https://www.safcodental.com/equipment.xml",
+      "https://www.safcodental.com/laboratory.xml",
+      "https://www.safcodental.com/orthodontics.xml",
+      "https://www.safcodental.com/patient-giveaways-gifts.xml",
+      "https://www.safcodental.com/custom-personalized.xml"
+    ],
+    "categories_discovered": 173,
+    "products_in_sitemap": 3980,
+    "targets": [
+      {
+        "category_id": "gloves",
+        "url": "https://www.safcodental.com/catalog/gloves",
+        "name": "Dental Exam Gloves",
+        "path": "Dental Supplies > Dental Exam Gloves"
+      },
+      {
+        "category_id": "sutures-surgical-products",
+        "url": "https://www.safcodental.com/catalog/sutures-surgical-products",
+        "name": "Sutures & Surgical Products",
+        "path": "Dental Supplies > Sutures & surgical products"
+      }
+    ],
+    "failures": []
+  },
+  "categories": [
+    {
+      "category_id": "gloves",
+      "name": "Dental Exam Gloves",
+      "url": "https://www.safcodental.com/catalog/gloves",
+      "status": "partial",
+      "reasons": [
+        "pagination_disallowed"
+      ],
+      "pages_visited": 7,
+      "page_range": "1-7",
+      "published_total": 92,
+      "cards_raw": 58,
+      "cards_valid": 51,
+      "cards_promo": 7,
+      "cards_invalid": 0,
+      "refs_unique": 39,
+      "duplicate_refs": 12,
+      "compliant_total": 39,
+      "compliant_coverage": 1.0,
+      "total_published": 92,
+      "pagination_disallowed": true,
+      "listing_pages": 7,
+      "subcategory_pages": 6,
+      "details_ok": 39,
+      "details_failed": 0,
+      "merged": 0,
+      "last_page_evidence": "pagination_disallowed",
+      "algolia_pages": null
+    },
+    {
+      "category_id": "sutures-surgical-products",
+      "name": "Sutures & Surgical Products",
+      "url": "https://www.safcodental.com/catalog/sutures-surgical-products",
+      "status": "partial",
+      "reasons": [
+        "pagination_disallowed"
+      ],
+      "pages_visited": 9,
+      "page_range": "1-9",
+      "published_total": 56,
+      "cards_raw": 71,
+      "cards_valid": 62,
+      "cards_promo": 9,
+      "cards_invalid": 0,
+      "refs_unique": 50,
+      "duplicate_refs": 12,
+      "compliant_total": 50,
+      "compliant_coverage": 1.0,
+      "total_published": 56,
+      "pagination_disallowed": true,
+      "listing_pages": 9,
+      "subcategory_pages": 8,
+      "details_ok": 50,
+      "details_failed": 0,
+      "merged": 0,
+      "last_page_evidence": "pagination_disallowed",
+      "algolia_pages": null
+    }
+  ],
+  "totals": {
+    "products": 89,
+    "variants": 553,
+    "category_links": 89,
+    "items": 89,
+    "items_by_status": {
+      "ok": 89
+    },
+    "deferred": 0,
+    "circuit_open": 0,
+    "blocked": 0,
+    "gone": 0,
+    "failed": 0
+  },
+  "fields": [
+    {
+      "field": "product_name",
+      "applicable": 89,
+      "observed": 89,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "brand",
+      "applicable": 89,
+      "observed": 89,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "sku",
+      "applicable": 89,
+      "observed": 89,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "category_hierarchy",
+      "applicable": 89,
+      "observed": 89,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "product_url",
+      "applicable": 89,
+      "observed": 89,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "price",
+      "applicable": 89,
+      "observed": 89,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "unit_pack",
+      "applicable": 89,
+      "observed": 71,
+      "missing": 18,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "availability",
+      "applicable": 89,
+      "observed": 89,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "description",
+      "applicable": 89,
+      "observed": 89,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "specifications",
+      "applicable": 89,
+      "observed": 0,
+      "missing": 0,
+      "not_present": 89,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "images",
+      "applicable": 89,
+      "observed": 89,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "alternatives",
+      "applicable": 89,
+      "observed": 0,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 89
+    }
+  ],
+  "specifications_null_rate": 1.0,
+  "compliance": {
+    "pagination_requests": 0,
+    "pagination_disallowed_categories": [
+      "gloves",
+      "sutures-surgical-products"
+    ],
+    "compliant_coverage": {
+      "gloves": 1.0,
+      "sutures-surgical-products": 1.0
+    },
+    "pagination_policy": "first_pages_only_no_next"
+  },
+  "recommendations": {
+    "attempted": 0,
+    "found": 0,
+    "not_present": 0,
+    "failed": 0,
+    "not_attempted": 89,
+    "duration_ms": null
+  },
+  "http": {
+    "source": "request_attempts",
+    "rows": 108,
+    "attempts": 108,
+    "retries": 0,
+    "outcomes": {
+      "success": 108
+    },
+    "http_status": {
+      "200": 92
+    },
+    "phases": {
+      "detail": 89,
+      "discovery": 3,
+      "listing": 16
+    }
+  },
+  "circuit": {
+    "scopes": [
+      {
+        "scope": "host",
+        "key": "www.safcodental.com",
+        "state": "closed",
+        "opens": 0,
+        "failures": 0,
+        "cooldown_multiplier": 1,
+        "open_until": null,
+        "open_total_seconds": 0.0,
+        "epoch": 0
+      },
+      {
+        "scope": "category",
+        "key": "discovery",
+        "state": "closed",
+        "opens": 0,
+        "failures": 0,
+        "cooldown_multiplier": 1,
+        "open_until": null,
+        "open_total_seconds": 0.0,
+        "epoch": 0
+      },
+      {
+        "scope": "category",
+        "key": "gloves",
+        "state": "closed",
+        "opens": 0,
+        "failures": 0,
+        "cooldown_multiplier": 1,
+        "open_until": null,
+        "open_total_seconds": 0.0,
+        "epoch": 0
+      },
+      {
+        "scope": "category",
+        "key": "sutures-surgical-products",
+        "state": "closed",
+        "opens": 0,
+        "failures": 0,
+        "cooldown_multiplier": 1,
+        "open_until": null,
+        "open_total_seconds": 0.0,
+        "epoch": 0
+      }
+    ],
+    "events": [],
+    "probes": [],
+    "open_count": 0,
+    "open_seconds_total": 0.0
+  },
+  "degradation": {
+    "degradation_level": 0,
+    "sticky_floor": 0,
+    "events": [],
+    "skipped_levels": []
+  },
+  "robots": {
+    "checks": 2090,
+    "allowed": 1800,
+    "denied": 290,
+    "hosts": {
+      "www.safcodental.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "rum.hlx.page": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "js.hs-scripts.com": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "a5ulkntm8n-dsn.algolia.net": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "js.hubspot.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "js.hs-banner.com": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "js.hs-analytics.net": {
+        "status": 400,
+        "reason": "unavailable_fail_closed",
+        "rules_loaded": false
+      },
+      "js.hsadspixel.net": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "cta-service-cms2.hubspot.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "api.hubapi.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "js-agent.newrelic.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "www.googletagmanager.com": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "cdn-widgetsrepository.yotpo.com": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "commerce.adobedc.net": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "perf-na1.hsforms.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "commerce.adobe.io": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "bat.bing.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "shop.pe": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "connect.facebook.net": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "edge.fullstory.com": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "s.pinimg.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "www.google.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "ad.doubleclick.net": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "d2mjzob2nc713b.cloudfront.net": {
+        "status": 403,
+        "reason": "unavailable_fail_closed",
+        "rules_loaded": false
+      },
+      "www.clarity.ms": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "analytics.google.com": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "stats.g.doubleclick.net": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "www.google.ca": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "googleads.g.doubleclick.net": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "rs.fullstory.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "www.facebook.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "scripts.clarity.ms": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "c.clarity.ms": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "b.clarity.ms": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      },
+      "e.clarity.ms": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      }
+    },
+    "denied_examples": [
+      {
+        "url": "https://rum.hlx.page/.rum/@adobe/helix-rum-js@%5E2/dist/rum-standalone.js",
+        "host": "rum.hlx.page",
+        "allowed": false,
+        "reason": "robots_deny"
+      },
+      {
+        "url": "https://js.hs-analytics.net/analytics/1795840800000/21944014.js",
+        "host": "js.hs-analytics.net",
+        "allowed": false,
+        "reason": "unavailable_fail_closed"
+      },
+      {
+        "url": "https://cta-service-cms2.hubspot.com/web-interactives/public/v1/embed/combinedConfigs?portalId=21944014&currentUrl=https%3A%2F%2Fwww.safcodental.com%2Fcatalog%2Fgloves",
+        "host": "cta-service-cms2.hubspot.com",
+        "allowed": false,
+        "reason": "robots_deny"
+      },
+      {
+        "url": "https://api.hubapi.com/hs-script-loader-public/v2/config/pixels-and-events/json?portalId=21944014",
+        "host": "api.hubapi.com",
+        "allowed": false,
+        "reason": "robots_deny"
+      },
+      {
+        "url": "https://js-agent.newrelic.com/nr-spa-1.324.1.min.js",
+        "host": "js-agent.newrelic.com",
+        "allowed": false,
+        "reason": "robots_deny"
+      },
+      {
+        "url": "https://commerce.adobedc.net/collector/tp2",
+        "host": "commerce.adobedc.net",
+        "allowed": false,
+        "reason": "robots_deny"
+      },
+      {
+        "url": "https://perf-na1.hsforms.com/embed/v3/counters.gif?key=***&value=1",
+        "host": "perf-na1.hsforms.com",
+        "allowed": false,
+        "reason": "robots_deny"
+      },
+      {
+        "url": "https://commerce.adobedc.net/collector/tp2",
+        "host": "commerce.adobedc.net",
+        "allowed": false,
+        "reason": "robots_deny"
+      },
+      {
+        "url": "https://js-agent.newrelic.com/nr-spa-1.324.1.min.js",
+        "host": "js-agent.newrelic.com",
+        "allowed": false,
+        "reason": "robots_deny"
+      },
+      {
+        "url": "https://s.pinimg.com/ct/core.js",
+        "host": "s.pinimg.com",
+        "allowed": false,
+        "reason": "robots_deny"
+      }
+    ]
+  },
+  "reasons": {
+    "pagination_disallowed": 2
+  },
+  "backfill": {
+    "requeued": 0,
+    "pending": 0,
+    "retained_from_previous_runs": 0
+  },
+  "full_site_plan": {
+    "basis": {
+      "categories_discovered": 173,
+      "products_in_sitemap": 3980,
+      "rate_limit_per_host_per_second": 1.0,
+      "listing_policy": "first_pages_only_no_pagination",
+      "measured_detail_seconds": 0.99,
+      "measured_enrichment_seconds": null,
+      "sampled_enrichment_per_category": 2,
+      "assumed_cost_usd_per_hour": 0.1
+    },
+    "estimate": {
+      "listing_requests": 173,
+      "detail_requests": 3980,
+      "browser_enrichment_requests_all_products": 3980,
+      "sampled_enrichment_requests": 346,
+      "listing_hours": 0.05,
+      "detail_hours": 1.11,
+      "enrichment_hours_all_products": 8.84,
+      "total_hours_exhaustive_enrichment": 10.0,
+      "total_hours_exhaustive_range": [
+        7.0,
+        13.0
+      ],
+      "assumed_cost_usd_exhaustive": 1.0,
+      "sampled_enrichment_hours": 0.77,
+      "total_hours_sampled_enrichment": 1.92,
+      "total_hours_sampled_range": [
+        1.35,
+        2.5
+      ],
+      "assumed_cost_usd_sampled": 0.19
+    },
+    "notes": [
+      "Detail and enrichment timings are scaled from this run's measured sample.",
+      "The exhaustive total assumes enrichment for every product and is an upper bound.",
+      "The sampled total uses the default enrichment sample (2 per category) and is the expected default run.",
+      "Sitemap count is a scale reference; active SKU count may differ."
+    ]
+  },
+  "logging": {
+    "request_attempts": 108,
+    "attempts_non_backoff": 108,
+    "by_phase": {
+      "detail": 89,
+      "discovery": 3,
+      "listing": 16
+    },
+    "by_outcome": {
+      "success": 108
+    },
+    "duration_ms": {
+      "count": 108,
+      "min": 149,
+      "max": 7547,
+      "avg": 1287.0,
+      "p95": 3430
+    },
+    "phase_duration_ms": {
+      "detail": {
+        "count": 89,
+        "min": 149,
+        "max": 937,
+        "avg": 895.9
+      },
+      "discovery": {
+        "count": 3,
+        "min": 276,
+        "max": 1021,
+        "avg": 734.7
+      },
+      "listing": {
+        "count": 16,
+        "min": 2814,
+        "max": 7547,
+        "avg": 3565.9
+      }
+    },
+    "run_events": 3,
+    "by_kind": {
+      "phase": 3
+    },
+    "truncated": false,
+    "level": "info",
+    "file": "C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD\\runs\\p5_rules\\logs\\20261128T044033Z-6cc3a5\\logs\\crawl.log",
+    "file_enabled": true,
+    "console": false,
+    "retention_days": 30,
+    "max_attempt_rows_per_run": 200000,
+    "auxiliary_text_log": "non_authoritative",
+    "authority": "sqlite:request_attempts+run_events"
+  },
+  "llm": {
+    "tasks": 0,
+    "events": 0,
+    "by_status": {},
+    "by_provider": {},
+    "models": [],
+    "adopted": {
+      "product_fields": 0,
+      "variant_fields": 0
+    },
+    "rejected": {},
+    "attempts": 0,
+    "duration_ms": {
+      "count": 0,
+      "min": null,
+      "max": null,
+      "avg": null
+    },
+    "tokens": {
+      "prompt": 0,
+      "completion": 0,
+      "total": 0
+    },
+    "evidence_sha256": [],
+    "enabled": false,
+    "providers": [
+      "openai",
+      "deepseek"
+    ],
+    "configured": [
+      {
+        "name": "openai",
+        "model": "gpt-4.1-mini",
+        "base_url": "https://api.openai.com/v1",
+        "api_key_env": "OPENAI_API_KEY"
+      },
+      {
+        "name": "deepseek",
+        "model": "deepseek-flash",
+        "base_url": "https://api.deepseek.com",
+        "api_key_env": "DEEPSEEK_API_KEY"
+      }
+    ],
+    "max_calls_per_run": 20,
+    "max_total_seconds": 60.0,
+    "timeout_seconds": 10.0,
+    "max_output_tokens": 200,
+    "max_prompt_chars": 2500,
+    "max_candidates": 8,
+    "max_degradation_level": 0,
+    "authority": "sqlite:run_events(kind=llm)",
+    "request_attempts_affected": false
+  },
+  "limitations": [
+    "Single-process, single-scheduler prototype; no cross-process concurrency (NFR-11).",
+    "Public-site layout can change; JSON-LD is the primary contract and HTML is secondary.",
+    "Browser enrichment is sampled per category by design, not run for every product.",
+    "robots.txt is re-read per run; an unreachable rules file fails closed for the affected host.",
+    "Pagination is permanently disabled (P0: Next navigates to ?page=N, which robots denies); coverage is limited to the compliant first pages of the parent and subcategories.",
+    "One or more categories are partial; see category reasons."
+  ]
+}

@@ -1,0 +1,301 @@
+{
+  "source_runs": {
+    "rules": "runs/p5_rules",
+    "llm_on": "runs/p5_llm_on"
+  },
+  "cases": [
+    {
+      "url": "https://www.safcodental.com/product/nitriderm-sup-reg-sup-nbsp-nitrile-surgical-gloves",
+      "kind": "positive",
+      "expected_product": "50 pairs/box",
+      "expected_variants": {
+        "5380350": "50 pairs/box",
+        "5380352": "50 pairs/box",
+        "5380354": "50 pairs/box",
+        "5380356": "50 pairs/box",
+        "5380358": "50 pairs/box",
+        "5380361": "50 pairs/box",
+        "5380363": "50 pairs/box"
+      },
+      "evidence": "variant names contain '50 pairs/box'; description contains '50 pairs (100 gloves) per box'"
+    },
+    {
+      "url": "https://www.safcodental.com/product/dermassist-sup-reg-sup-latex-surgical-gloves",
+      "kind": "positive",
+      "expected_product": "50 pairs/box",
+      "expected_variants": {
+        "5380320": "50 pairs/box",
+        "5380323": "50 pairs/box",
+        "5380326": "50 pairs/box",
+        "5380329": "50 pairs/box",
+        "5380331": "50 pairs/box",
+        "5380334": "50 pairs/box",
+        "5380337": "50 pairs/box",
+        "5380342": "50 pairs/box"
+      },
+      "evidence": "variant names contain '50 pairs/box'; description contains '50 pairs (100 gloves) per box'"
+    },
+    {
+      "url": "https://www.safcodental.com/product/encore-reg-sensi-touch-reg-pf",
+      "kind": "positive",
+      "expected_product": "50 pairs/box",
+      "expected_variants": {
+        "3890072": "50 pairs/box",
+        "3890074": "50 pairs/box",
+        "3890076": "50 pairs/box",
+        "3890078": "50 pairs/box",
+        "3890080": "50 pairs/box",
+        "3890082": "50 pairs/box"
+      },
+      "evidence": "variant names contain '50 pairs/box'; description contains '50 pairs (100 gloves) per box'"
+    },
+    {
+      "url": "https://www.safcodental.com/product/dentalprox-veragraft-trade-dental-powder",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "3257147": null,
+        "3257148": null,
+        "3257149": null,
+        "3257150": null,
+        "3257151": null,
+        "3257152": null,
+        "3257153": null,
+        "3257154": null,
+        "3257155": null,
+        "3257156": null,
+        "3257157": null,
+        "3257158": null,
+        "3257159": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/coe-pak-trade",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "2802010": null,
+        "2802035": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/ossify-sup-reg-sup-min-demin-cortical-cancellous-bone-graft",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "5130082": null,
+        "5130084": null,
+        "6130080": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/orca-trade-dry-socket",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "5100034": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/r-t-r-syringe",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "3541626": null,
+        "3541627": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/orasoothe-reg-sockit-gel",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "5106359": null,
+        "5690102": null,
+        "5690106": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/collashield-trade-collagen-membrane",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "6130050": null,
+        "6130053": null,
+        "6130056": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/barricaid-reg",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "2545052": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/wire-glove-box-holder",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "6220102": null,
+        "6220104": null,
+        "6220106": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/guidor-reg-e-em-asy-graft-reg-em-classic",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "3996802": null,
+        "3996804": null,
+        "3996806": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/ossif-i-sem-trade",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "6130001": null,
+        "6130003": null,
+        "6130005": null,
+        "6130007": null,
+        "6130009": null,
+        "6130011": null,
+        "6130012": null,
+        "6130013": null,
+        "6130015": null,
+        "6130017": null,
+        "6130019": null,
+        "6130021": null,
+        "6130023": null,
+        "6130025": null,
+        "6130027": null,
+        "6130029": null,
+        "6130031": null,
+        "6130033": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/ossify-sup-reg-sup-cortical-bone-sheet",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "6130102": null,
+        "6130104": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/periacryl-reg-90",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "5102001": null,
+        "5102003": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/scalpel-handles-hu-friedy",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "3920389": null,
+        "3921896": null,
+        "3928908": null,
+        "3928914": null,
+        "3929442": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/ossify-sup-reg-sup-dbm-cortical-fiber-bone-graft",
+      "kind": "negative",
+      "expected_product": null,
+      "expected_variants": {
+        "6130089": null,
+        "6130091": null,
+        "6130093": null,
+        "6130095": null,
+        "6130097": null,
+        "6130099": null
+      },
+      "evidence": "no explicit box/case/pack/pair count in name, description or variant names"
+    },
+    {
+      "url": "https://www.safcodental.com/product/sigma-reg",
+      "kind": "control",
+      "expected_product": "100/box",
+      "expected_variants": {
+        "4710224": "100/box",
+        "4710235": "100/box",
+        "4710246": "100/box",
+        "4710257": "100/box",
+        "4710263": "100/box"
+      },
+      "evidence": "already filled by deterministic rules; must not be overwritten"
+    },
+    {
+      "url": "https://www.safcodental.com/product/sodium-chloride-0-9-for-injection-b-braun",
+      "kind": "control",
+      "expected_product": "24/case",
+      "expected_variants": {
+        "5102401": "24/case",
+        "5102403": "24/case",
+        "5102405": "12/case"
+      },
+      "evidence": "already filled by deterministic rules; must not be overwritten"
+    },
+    {
+      "url": "https://www.safcodental.com/product/aurelia-reg-distinct-reg",
+      "kind": "control",
+      "expected_product": "100/box",
+      "expected_variants": {
+        "4870529": "100/box",
+        "4870534": "100/box",
+        "4870547": "100/box",
+        "4870551": "100/box"
+      },
+      "evidence": "already filled by deterministic rules; must not be overwritten"
+    },
+    {
+      "url": "https://www.safcodental.com/product/beesure-reg-neogrene-trade",
+      "kind": "control",
+      "expected_product": "200/box",
+      "expected_variants": {
+        "4713401": "200/box",
+        "4713403": "200/box",
+        "4713405": "200/box",
+        "4713407": "200/box"
+      },
+      "evidence": "already filled by deterministic rules; must not be overwritten"
+    },
+    {
+      "url": "https://www.safcodental.com/product/aquasoft",
+      "kind": "control",
+      "expected_product": "300/box",
+      "expected_variants": {
+        "3021302": "300/box",
+        "3021304": "300/box",
+        "3021306": "300/box",
+        "3021308": "300/box",
+        "3021309": "250/box"
+      },
+      "evidence": "already filled by deterministic rules; must not be overwritten"
+    }
+  ]
+}

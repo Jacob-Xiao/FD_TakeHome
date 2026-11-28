@@ -32,6 +32,7 @@ from .models import (
     SpecEntry,
 )
 from .logschema import OUTCOMES
+from .llm import PackLlmClient
 from .navigator import Discovery, Navigator
 from .runlog import RunLogger
 from .storage import Storage
@@ -71,6 +72,7 @@ class Orchestrator:
     transport: httpx.BaseTransport | None = None
     navigator: Any | None = None
     fetcher: Any | None = None
+    llm: Any | None = None
     stop_after_items: int | None = None
     storage: Storage | None = None
 
@@ -82,6 +84,7 @@ class Orchestrator:
         self.robots: RobotsGate | None = None
         self.fetcher_client: Any | None = self.fetcher
         self.navigator_client: Any | None = self.navigator
+        self.llm_client: Any | None = self.llm
         self.circuit: CircuitRegistry | None = None
         self.reducer: DegradationReducer | None = None
         self.run_id: str = ""
@@ -159,6 +162,8 @@ class Orchestrator:
                 self.fetcher_client.close()
             if self.robots is not None:
                 self.robots.close()
+            if self.llm_client is not None and hasattr(self.llm_client, "close"):
+                self.llm_client.close()
             if self.run_logger is not None:
                 self.run_logger.close()
 
@@ -232,6 +237,16 @@ class Orchestrator:
             self.backfill_queue = {
                 row["item_id"]: row for row in self.storage.pending_backfill_rows()
             }
+        if self.llm_client is None and self.config.llm.enabled:
+            self.llm_client = PackLlmClient(
+                self.config, self.clock, self.storage, self.run_id
+            )
+        if self.llm_client is not None:
+            if getattr(self.llm_client, "storage", None) is None:
+                setattr(self.llm_client, "storage", self.storage)
+            if not getattr(self.llm_client, "run_id", ""):
+                setattr(self.llm_client, "run_id", self.run_id)
+            setattr(self.llm_client, "deadline_mono", self.deadline_mono)
 
     def _execute(self, resume: bool) -> dict:
         self._setup(resume)
@@ -299,6 +314,8 @@ class Orchestrator:
                 self.fetcher_client.close()
             if self.robots is not None:
                 self.robots.close()
+            if self.llm_client is not None and hasattr(self.llm_client, "close"):
+                self.llm_client.close()
 
     # ------------------------------------------------------------- discovery
     def _discover(self) -> Discovery:
@@ -663,6 +680,26 @@ class Orchestrator:
                 )
                 self._log_detail_terminal(item, category, result, "failed", f"validation:{exc}")
                 return
+            if self.llm_client is not None:
+                try:
+                    self.llm_client.fill(
+                        product,
+                        item=item,
+                        category=category,
+                        degradation_level=int(self.reducer.level) if self.reducer else 0,
+                    )
+                except Exception as exc:
+                    # The optional model must never break the deterministic crawl.
+                    self.storage.add_event(
+                        self.run_id,
+                        "llm",
+                        status="failed",
+                        reason=f"{type(exc).__name__}:{str(exc)[:160]}",
+                        category_id=category.category_id,
+                        url_scrubbed=scrub_url(item["url"]),
+                        payload={"item_id": item["item_id"]},
+                        now=self.clock.now(),
+                    )
             existing = self.storage.conn.execute(
                 "SELECT product_id FROM run_products WHERE run_id=? AND product_id=?",
                 (self.run_id, product.product_id),
@@ -1082,6 +1119,7 @@ class Orchestrator:
             },
             "full_site_plan": plan,
             "logging": self._logging_report(),
+            "llm": self._llm_report(),
             "limitations": self._limitations(discovery, status),
         }
         enrichment_duration = report["logging"].get("phase_duration_ms", {}).get("enrichment")
@@ -1100,6 +1138,35 @@ class Orchestrator:
                 "max_attempt_rows_per_run": self.config.logging.max_attempt_rows_per_run,
                 "auxiliary_text_log": "non_authoritative",
                 "authority": "sqlite:request_attempts+run_events",
+            }
+        )
+        return stats
+
+    def _llm_report(self) -> dict:
+        stats = self.storage.llm_stats(self.run_id)
+        stats.update(
+            {
+                "enabled": bool(self.config.llm.enabled),
+                "providers": [provider.name for provider in self.config.llm.providers if provider.enabled],
+                "configured": [
+                    {
+                        "name": provider.name,
+                        "model": provider.model,
+                        "base_url": provider.base_url,
+                        "api_key_env": provider.api_key_env,
+                    }
+                    for provider in self.config.llm.providers
+                    if provider.enabled
+                ],
+                "max_calls_per_run": self.config.llm.max_calls_per_run,
+                "max_total_seconds": self.config.llm.max_total_seconds,
+                "timeout_seconds": self.config.llm.timeout_seconds,
+                "max_output_tokens": self.config.llm.max_output_tokens,
+                "max_prompt_chars": self.config.llm.max_prompt_chars,
+                "max_candidates": self.config.llm.max_candidates,
+                "max_degradation_level": self.config.llm.max_degradation_level,
+                "authority": "sqlite:run_events(kind=llm)",
+                "request_attempts_affected": False,
             }
         )
         return stats

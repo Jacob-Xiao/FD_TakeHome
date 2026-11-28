@@ -66,9 +66,47 @@ class CategoryConfig(BaseModel):
     url: str
 
 
+class LlmProviderSettings(BaseModel):
+    name: str
+    base_url: str
+    model: str
+    api_key_env: str
+    max_tokens_param: Literal["max_tokens", "max_completion_tokens"] = "max_tokens"
+    enabled: bool = True
+    extra_body: dict = Field(default_factory=dict)
+
+
+def _default_llm_providers() -> list[LlmProviderSettings]:
+    return [
+        LlmProviderSettings(
+            name="openai",
+            base_url="https://api.openai.com/v1",
+            model="gpt-4.1-mini",
+            api_key_env="OPENAI_API_KEY",
+            max_tokens_param="max_completion_tokens",
+        ),
+        LlmProviderSettings(
+            name="deepseek",
+            base_url="https://api.deepseek.com",
+            model="deepseek-flash",
+            api_key_env="DEEPSEEK_API_KEY",
+            max_tokens_param="max_tokens",
+            extra_body={"thinking": {"type": "disabled"}},
+        ),
+    ]
+
+
 class LlmSettings(BaseModel):
     enabled: bool = False
-    provider: str = "none"
+    providers: list[LlmProviderSettings] = Field(default_factory=_default_llm_providers)
+    max_calls_per_run: int = 20
+    max_total_seconds: float = 60.0
+    timeout_seconds: float = 10.0
+    max_output_tokens: int = 200
+    max_prompt_chars: int = 2500
+    max_candidates: int = 8
+    max_degradation_level: int = 0
+    allow_custom_base_url: bool = False
 
 
 class LoggingSettings(BaseModel):

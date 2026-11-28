@@ -1,0 +1,378 @@
+{
+  "baseline": {
+    "run_id": "20261128T044033Z-6cc3a5",
+    "dir": "runs/p5_rules",
+    "pack_observed": 71,
+    "pack_missing": 18,
+    "http_rows": 108
+  },
+  "llm_on": {
+    "run_id": "20261128T050225Z-564945",
+    "dir": "runs/p5_llm_on",
+    "pack_observed": 74,
+    "pack_missing": 15,
+    "llm": {
+      "tasks": 89,
+      "events": 90,
+      "by_status": {
+        "skipped_no_evidence": 86,
+        "provider_disabled": 1,
+        "adopted": 3
+      },
+      "by_provider": {
+        "openai": {
+          "events": 1,
+          "models": [
+            "openai/gpt-oss-120b"
+          ],
+          "duration_ms": 182,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "total": 0
+          }
+        },
+        "deepseek": {
+          "events": 3,
+          "models": [
+            "deepseek-flash"
+          ],
+          "duration_ms": 2531,
+          "tokens": {
+            "prompt": 1636,
+            "completion": 36,
+            "total": 1672
+          }
+        }
+      },
+      "models": [
+        "deepseek-flash",
+        "openai/gpt-oss-120b"
+      ],
+      "adopted": {
+        "product_fields": 3,
+        "variant_fields": 21
+      },
+      "rejected": {},
+      "attempts": 4,
+      "duration_ms": {
+        "count": 4,
+        "min": 182,
+        "max": 966,
+        "avg": 678.2
+      },
+      "tokens": {
+        "prompt": 1636,
+        "completion": 36,
+        "total": 1672
+      },
+      "evidence_sha256": [
+        "df39c6c4c6c449be18b457b0a41f8ac65ed0f45ec962a117af704a71c03406bd",
+        "89837b397aa945e1f7d23ac904dd5fbeca29d5ef301de16e8d33fc27de555d5f",
+        "cfb6f51577a0367b7ce3d5565f6713627c408cdcdf4e5b4963e3795c26925f5d"
+      ],
+      "enabled": true,
+      "providers": [
+        "openai",
+        "deepseek"
+      ],
+      "configured": [
+        {
+          "name": "openai",
+          "model": "openai/gpt-oss-120b",
+          "base_url": "https://defai-01.ax-trust.com/v1",
+          "api_key_env": "AX_TRUST_API_KEY"
+        },
+        {
+          "name": "deepseek",
+          "model": "deepseek-flash",
+          "base_url": "https://defai-01.ax-trust.com/v1",
+          "api_key_env": "AX_TRUST_API_KEY"
+        }
+      ],
+      "max_calls_per_run": 20,
+      "max_total_seconds": 60.0,
+      "timeout_seconds": 30.0,
+      "max_output_tokens": 800,
+      "max_prompt_chars": 2500,
+      "max_candidates": 8,
+      "max_degradation_level": 0,
+      "authority": "sqlite:run_events(kind=llm)",
+      "request_attempts_affected": false
+    },
+    "http_rows": 108
+  },
+  "delta": {
+    "product_fields": 3,
+    "variant_fields": 21,
+    "product_changes": [
+      {
+        "url": "https://www.safcodental.com/product/nitriderm-sup-reg-sup-nbsp-nitrile-surgical-gloves",
+        "before": null,
+        "after": "50 pairs/box"
+      },
+      {
+        "url": "https://www.safcodental.com/product/dermassist-sup-reg-sup-latex-surgical-gloves",
+        "before": null,
+        "after": "50 pairs/box"
+      },
+      {
+        "url": "https://www.safcodental.com/product/encore-reg-sensi-touch-reg-pf",
+        "before": null,
+        "after": "50 pairs/box"
+      }
+    ],
+    "variant_changes": [
+      {
+        "product_id": "3809894ebbc5d24a",
+        "variant_sku": "5380350",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "NitriDerm nitrile surgical gloves size 6, 50 pairs/box"
+      },
+      {
+        "product_id": "3809894ebbc5d24a",
+        "variant_sku": "5380352",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "NitriDerm nitrile surgical gloves size 6.5, 50 pairs/box"
+      },
+      {
+        "product_id": "3809894ebbc5d24a",
+        "variant_sku": "5380354",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "NitriDerm nitrile surgical gloves size 7, 50 pairs/box"
+      },
+      {
+        "product_id": "3809894ebbc5d24a",
+        "variant_sku": "5380356",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "NitriDerm nitrile surgical gloves size 7.5, 50 pairs/box"
+      },
+      {
+        "product_id": "3809894ebbc5d24a",
+        "variant_sku": "5380358",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "NitriDerm nitrile surgical gloves size 8, 50 pairs/box"
+      },
+      {
+        "product_id": "3809894ebbc5d24a",
+        "variant_sku": "5380361",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "NitriDerm nitrile surgical gloves size 8.5, 50 pairs/box"
+      },
+      {
+        "product_id": "3809894ebbc5d24a",
+        "variant_sku": "5380363",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "NitriDerm nitrile surgical gloves size 9, 50 pairs/box"
+      },
+      {
+        "product_id": "9c010a831f5accf3",
+        "variant_sku": "5380320",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "DermAssist latex surgical gloves size 5.5, 50 pairs/box"
+      },
+      {
+        "product_id": "9c010a831f5accf3",
+        "variant_sku": "5380323",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "DermAssist latex surgical gloves size 6, 50 pairs/box"
+      },
+      {
+        "product_id": "9c010a831f5accf3",
+        "variant_sku": "5380326",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "DermAssist latex surgical gloves size 6.5, 50 pairs/box"
+      },
+      {
+        "product_id": "9c010a831f5accf3",
+        "variant_sku": "5380329",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "DermAssist latex surgical gloves size 7, 50 pairs/box"
+      },
+      {
+        "product_id": "9c010a831f5accf3",
+        "variant_sku": "5380331",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "DermAssist latex surgical gloves size 7.5, 50 pairs/box"
+      },
+      {
+        "product_id": "9c010a831f5accf3",
+        "variant_sku": "5380334",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "DermAssist latex surgical gloves size 8, 50 pairs/box"
+      },
+      {
+        "product_id": "9c010a831f5accf3",
+        "variant_sku": "5380337",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "DermAssist latex surgical gloves size 8.5, 50 pairs/box"
+      },
+      {
+        "product_id": "9c010a831f5accf3",
+        "variant_sku": "5380342",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "DermAssist latex surgical gloves size 9, 50 pairs/box"
+      },
+      {
+        "product_id": "c8b3f89193c3588c",
+        "variant_sku": "3890072",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "Encore Sensi-Touch PF latex surgical gloves size 6, 50 pairs/box"
+      },
+      {
+        "product_id": "c8b3f89193c3588c",
+        "variant_sku": "3890074",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "Encore Sensi-Touch PF latex surgical gloves size 6.5, 50 pairs/box"
+      },
+      {
+        "product_id": "c8b3f89193c3588c",
+        "variant_sku": "3890076",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "Encore Sensi-Touch PF latex surgical gloves size 7, 50 pairs/box"
+      },
+      {
+        "product_id": "c8b3f89193c3588c",
+        "variant_sku": "3890078",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "Encore Sensi-Touch PF latex surgical gloves size 7.5, 50 pairs/box"
+      },
+      {
+        "product_id": "c8b3f89193c3588c",
+        "variant_sku": "3890080",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "Encore Sensi-Touch PF latex surgical gloves size 8, 50 pairs/box"
+      },
+      {
+        "product_id": "c8b3f89193c3588c",
+        "variant_sku": "3890082",
+        "before": null,
+        "after": "50 pairs/box",
+        "variant_name": "Encore Sensi-Touch PF latex surgical gloves size 8.5, 50 pairs/box"
+      }
+    ],
+    "overwrites": 0,
+    "misfills": 0,
+    "cross_sku_leaks": 0,
+    "sqlite_csv_match": true,
+    "site_http_rows_unchanged": true
+  },
+  "adopted_events": [
+    {
+      "status": "provider_disabled",
+      "reason": "http_400",
+      "url": "https://www.safcodental.com/product/dermassist-sup-reg-sup-latex-surgical-gloves",
+      "provider": "openai",
+      "model": "openai/gpt-oss-120b",
+      "selected": null,
+      "adopted_product": null,
+      "adopted_variants": 0,
+      "evidence_sha256": "df39c6c4c6c449be18b457b0a41f8ac65ed0f45ec962a117af704a71c03406bd",
+      "tokens": null,
+      "duration_ms": 182
+    },
+    {
+      "status": "adopted",
+      "reason": null,
+      "url": "https://www.safcodental.com/product/dermassist-sup-reg-sup-latex-surgical-gloves",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "selected": [
+        "c1",
+        "c2"
+      ],
+      "adopted_product": true,
+      "adopted_variants": 8,
+      "evidence_sha256": "df39c6c4c6c449be18b457b0a41f8ac65ed0f45ec962a117af704a71c03406bd",
+      "tokens": {
+        "completion_tokens": 12,
+        "prompt_cache_hit_tokens": 384,
+        "prompt_cache_miss_tokens": 207,
+        "prompt_tokens": 591,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "total_tokens": 603
+      },
+      "duration_ms": 966
+    },
+    {
+      "status": "adopted",
+      "reason": null,
+      "url": "https://www.safcodental.com/product/nitriderm-sup-reg-sup-nbsp-nitrile-surgical-gloves",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "selected": [
+        "c1",
+        "c2"
+      ],
+      "adopted_product": true,
+      "adopted_variants": 7,
+      "evidence_sha256": "89837b397aa945e1f7d23ac904dd5fbeca29d5ef301de16e8d33fc27de555d5f",
+      "tokens": {
+        "completion_tokens": 12,
+        "prompt_cache_hit_tokens": 384,
+        "prompt_cache_miss_tokens": 154,
+        "prompt_tokens": 538,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "total_tokens": 550
+      },
+      "duration_ms": 709
+    },
+    {
+      "status": "adopted",
+      "reason": null,
+      "url": "https://www.safcodental.com/product/encore-reg-sensi-touch-reg-pf",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "selected": [
+        "c1",
+        "c2"
+      ],
+      "adopted_product": true,
+      "adopted_variants": 6,
+      "evidence_sha256": "cfb6f51577a0367b7ce3d5565f6713627c408cdcdf4e5b4963e3795c26925f5d",
+      "tokens": {
+        "completion_tokens": 12,
+        "prompt_cache_hit_tokens": 256,
+        "prompt_cache_miss_tokens": 251,
+        "prompt_tokens": 507,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "total_tokens": 519
+      },
+      "duration_ms": 856
+    }
+  ],
+  "annotation": "tests/fixtures/pack_annotations.json",
+  "notes": [
+    "Live LLM evidence used the operator's AX Trust gateway (https://defai-01.ax-trust.com/v1) because OPENAI_API_KEY/DEEPSEEK_API_KEY were absent; this deviates from ADR-0020's official-endpoint default.",
+    "Models: openai/gpt-oss-120b and deepseek-flash; thinking.type=disabled; max_output_tokens=800 for the live gateway run (default official config uses 200).",
+    "The default config remains official OpenAI/DeepSeek endpoints, llm.enabled=false, no keys required.",
+    "Rules-only baseline and LLM-on run use the same two categories, same request bounds, same validation and export path; both made 108 site request attempts.",
+    "The final rerun's OpenAI attempt was disabled on HTTP 400; all three adopted tasks were completed by deepseek-flash."
+  ]
+}

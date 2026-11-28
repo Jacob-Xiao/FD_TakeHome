@@ -48,7 +48,30 @@ strategy: auto
 respect_robots: true
 llm:
   enabled: false
-  provider: none
+  providers:
+    - name: openai
+      base_url: https://api.openai.com/v1
+      model: gpt-4.1-mini
+      api_key_env: OPENAI_API_KEY
+      max_tokens_param: max_completion_tokens
+      enabled: true
+    - name: deepseek
+      base_url: https://api.deepseek.com
+      model: deepseek-flash
+      api_key_env: DEEPSEEK_API_KEY
+      max_tokens_param: max_tokens
+      enabled: true
+      extra_body:
+        thinking:
+          type: disabled
+  max_calls_per_run: 20
+  max_total_seconds: 60
+  timeout_seconds: 10
+  max_output_tokens: 200
+  max_prompt_chars: 2500
+  max_candidates: 8
+  max_degradation_level: 0
+  allow_custom_base_url: false
 
 logging:
   enabled: true
