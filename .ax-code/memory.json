@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "created": "2026-11-28T04:23:00.265Z",
+  "updated": "2026-11-28T04:23:00.275Z",
+  "projectRoot": "C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD",
+  "contentHash": "ad53a6aa48ed11b7",
+  "maxTokens": 4000,
+  "sections": {
+    "patterns": {
+      "content": "Language: Python",
+      "tokens": 4,
+      "scannedAt": "2026-11-28T04:23:00.265Z"
+    },
+    "config": {
+      "content": "Git: initialized",
+      "tokens": 4,
+      "scannedAt": "2026-11-28T04:23:00.265Z"
+    },
+    "structure": {
+      "content": "📁 config\n  📄 crawl.yaml\n📁 data\n  📁 output\n    📁 logs\n    📄 manifest_20261128T040307Z-284238_20261128T040614-9c3cf6.json\n    📄 product_categories.csv\n    📄 products.csv\n    📄 run_report.json\n    📄 site_plan_discovery.json\n    📄 site_plan.json\n    📄 variants.csv\n  📄 safco.db\n📁 runs\n  📁 logs\n    📄 summary.json\n  📁 run1_api_small\n    📁 logs\n    📁 output\n    📄 safco.db\n    📄 safco.db-shm\n    📄 safco.db-wal\n  📁 run2_playwright_small\n    📁 logs\n    📁 output\n    📄 safco.db\n  📁 run3_api_medium\n    📁 logs\n    📁 output\n    📄 safco.db\n  📁 run4_full_enrichment\n    📁 logs\n    📁 output\n    📄 safco.db\n  📄 README.md\n📁 safco_agent\n  📄 __init__.py\n  📄 __main__.py\n  📄 circuit.py\n  📄 cli.py\n  📄 config.py\n  📄 degradation.py\n  📄 export.py\n  📄 extract.py\n  📄 fetch.py\n  📄 logschema.py\n  📄 models.py\n  📄 navigator.py\n  📄 orchestrator.py\n  📄 retry.py\n  📄 runlog.py\n  📄 storage.py\n  📄 util.py\n  📄 validator.py\n📁 tests\n  📁 fixtures\n    📄 challenge.html\n    📄 listing.html\n    📄 pdp_grouped.html\n    📄 pdp_simple.html\n    📄 plp_server.html\n  📄 __init__.py\n  📄 conftest.py\n  📄 test_compliant.py\n  📄 test_core.py\n  📄 test_fetch.py\n  📄 test_logging.py\n  📄 test_pipeline.py\n  📄 test_review_fixes.py\n📄 ADR.md\n📄 ax-code.json\n📄 ax-code.json.lock.guard\n📄 p0_check.md\n📄 plan.md\n📄 PRD.md\n📄 pyproject.toml\n📄 README.md\n📄 Take Home Test for AI team (final).pdf",
+      "tokens": 352,
+      "scannedAt": "2026-11-28T04:23:00.265Z"
+    },
+    "readme": {
+      "content": "# Safco Dental Catalog Agent — Take-Home Prototype An agent-based catalog extraction prototype for [Safco Dental Supply](https://www.safcodental.com). It discovers categories from the public sitemap, traverses two target categories (Dental Exam Gloves and Sutures & Surgical Products), extracts product and variant data from product detail pages, normalizes it into SQLite, and exports reviewable CSV samples plus a run report. The prototype prioritizes: a **runnable slice**, **verifiable coverage**, **honest failure states**, and a **production path** (retry → circuit breaker → run-level degradation → checkpoint/resume). No LLM is required for the default flow. > Verified live run: `run_id = 20261128T040307Z-284238` — **89 products, 553 variants**. > Both categories are `partial` with `pagination_disallowed` (P0: only compliant first > pages are reachable — Gloves **39/92**, Sutures **50/56**). `compliant_coverage = 1.0` > is measured against the compliant-reachable set (39/39 and 50/50), not the published > totals; the compliant share of published products is 39/92 and 50/56. > See `data/output/run_report.json` for the machine-readable record. --- ## 1. Architecture overview ``` ┌────────────────────────────────────────────────────────────┐ │ Orchestrator │ │ run_id · config snapshot · deadline · reducer · checkpoint │ └───────┬───────────────┬───────────────────┬────────────────┘ │ │ │ ┌───────────▼──────┐ ┌─────▼─────────┐ ┌──────▼────────────┐ │ Navigator │ │ Classifier │ │ Retry / Recovery │ │ sitemap discovery│ │ listing/detail│ │ retry, 429 defer, │ │ Playwright PLP │ │ blocked/chall.│ │ circuit, D0–D3, │ │ first pages only │ └─────┬─────────┘ │ backfill, resume │ └───────────┬──────┘ │ └──────┬─────────────┘ │ ProductRef │ │ ┌───────▼───────────────▼───────────────────▼──────────────┐ │ Extractor │ │ JSON-LD ProductGroup/Product → HTML fallback → browser │ │ enrichment (bounds: sample per category) │ └───────────────────────────┬──────────────────────────────┘ │ RawProduct ┌──────────▼──────────┐ │ Validator │ │ canonical/dedupe │ │ Decimal price, SKU │ └──────────┬──────────┘ │ Product + Variant ┌───────────────────────▼───────────────────────────┐ │ SQLite Storage │ │ business rows + run snapshots + progress/checkpoint │ └───────────────┬───────────────────┬───────────────┘ │ │ ┌──────────▼────────┐ ┌───────▼──────────────┐ │ CSV / JSON export │ │ manifest + run report │ └───────────────────┘ └───────────────────────┘ ``` ### Site evidence that shaped the design (P0, 2026‑11‑28) | Observation | Consequence | | --- | --- | | Magento 2 / Hyvä storefront; category PLPs are client-rendered by Algolia InstantSearch; server HTML has **0** `/product/` anchors but a JSON-LD `#itemlist` with exactly 12 products. | Enumerate from the **authoritative server JSON-LD**, not from the DOM. | | Browser grid shows **13** `/product/` anchors = 12 products + `/product/clearance-item`; the DOM promo container sits outside `#instant-search-results-container`. | Count the render cross-check from the results + promo containers; never ingest the promo card. | | `robots.txt` has `Disallow: /*?page=` and `/*?p=`. P0 proved Next is `<a href=\"?page=2\">` and performs a **full navigation** to that disallowed URL. `/catalog/.../page/2` and `/p/2` are 404; `?p=2` / `?product_list_limit=all` return an unreliable 15-item set. | **Pagination is permanently disabled.** The crawler only loads query-free parent/subcategory first pages and hard-blocks pagination URLs before any send. | | Published totals: `1-12 of 92` (Gloves) and `1-12 of 56` (Sutures); Gloves subcategories total 94 (2 cross-subcategory duplicates), Sutures 56. | Report `total_published`, the compliant reachable set, and `compliant_coverage`; both targets remain `partial` with `pagination_disallowed`. | | PDPs expose `ProductGroup` +",
+      "tokens": 960,
+      "scannedAt": "2026-11-28T04:23:00.265Z"
+    },
+    "decisions": {
+      "entries": [
+        {
+          "name": "fd-takehome-main-push-authorized",
+          "body": "2026-11-28: the user explicitly requested and authorized pushing the FD take-home project to the `main` branch of https://github.com/Jacob-Xiao/FD_TakeHome (new empty public repo). Commit c50ee6f was pushed; `origin/main` == c50ee6f and GitHub default branch is `main`. This is a deliberate, repo-scoped exception to the global never-push-remote-main rule. Do not generalize it to other repos. After the push, a concurrent process rewrote ADR.md/PRD.md/plan.md to v1.9 (LLM packaging-field fallback, FR-23/AC-13 redefined); those docs remain uncommitted and are NOT in the pushed commit. The pushed snapshot is v1.8 docs + v1.7 code; v1.9 needs implementation before it is committed/pushed.",
+          "savedAt": "2026-11-28T04:23:00.275Z",
+          "why": "User explicitly asked for a main-branch push to a brand-new empty repo, conflicting with the standing global no-main-push rule; recording the one-time authorization and the post-push concurrent doc state keeps the action auditable.",
+          "howToApply": "When working in C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD or reviewing its git history: treat c50ee6f on Jacob-Xiao/FD_TakeHome main as user-authorized; check whether the v1.9 LLM packaging docs have been implemented before claiming current-doc compliance."
+        }
+      ],
+      "tokens": 310
+    }
+  },
+  "totalTokens": 1630
+}

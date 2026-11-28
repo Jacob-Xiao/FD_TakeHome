@@ -236,24 +236,45 @@ class Navigator:
                 result.failures.append(f"pagination_disallowed:{url}")
                 return None, ListingPayload()
             started = time.monotonic()
-            self.acquire(url)
+            # ADR-0009 v1.10: Playwright route handlers do not see server-side
+            # redirect hops (verified against a controlled receiver), so the
+            # chain is resolved through the HTTP policy client first and the
+            # browser only loads the verified destination.
+            preflight = self.fetch.fetch("listing", url, category.category_id)
+            if not preflight.ok:
+                result.failures.append(
+                    f"page_preflight:{label}:{preflight.outcome}:{preflight.reason}"
+                )
+                return None, ListingPayload()
+            target_url = preflight.final_url or url
+            self.acquire(target_url)
             try:
-                page.goto(url, wait_until="domcontentloaded", timeout=int(self.config.run.browser_timeout_seconds * 1000))
+                page.goto(target_url, wait_until="domcontentloaded", timeout=int(self.config.run.browser_timeout_seconds * 1000))
                 try:
                     page.wait_for_selector("[class*='ais-Stats']", timeout=15000)
                 except PlaywrightTimeout:
                     pass
                 page.wait_for_timeout(1500)
+                violation = self._landing_violation(page.url, target_url)
+                if violation:
+                    self.storage.record_attempt(
+                        self.run_id, "listing", scrub_url(target_url), 1, "failed",
+                        reason=f"redirect_unverified:{violation}",
+                        duration_ms=int((time.monotonic() - started) * 1000),
+                        category_id=category.category_id, now=self.clock.now(),
+                    )
+                    result.failures.append(f"redirect_unverified:{label}:{violation}")
+                    return None, ListingPayload()
                 content = page.content()
             except Exception as exc:
                 result.failures.append(f"page_load:{label}:{type(exc).__name__}:{exc}")
                 self.storage.record_attempt(
-                    self.run_id, "listing", scrub_url(url), 1, "failed",
+                    self.run_id, "listing", scrub_url(target_url), 1, "failed",
                     reason=f"{type(exc).__name__}", duration_ms=int((time.monotonic() - started) * 1000),
                     category_id=category.category_id, now=self.clock.now(),
                 )
                 return None, ListingPayload()
-            payload = parse_listing_payload(content, url)
+            payload = parse_listing_payload(content, target_url)
             range_text, total = self._stats(page)
             if total is None:
                 total = payload.itemlist_count
@@ -425,11 +446,35 @@ class Navigator:
             route_denied: list[dict] = []
 
             for url, category_id in entries:
+                # ADR-0009 v1.10: resolve the redirect chain through the HTTP
+                # policy client before the browser loads anything; route
+                # handlers cannot see server-side redirect hops.
+                preflight = self.fetch.fetch("enrichment", url, category_id)
+                if not preflight.ok:
+                    observations[url] = {
+                        "specs": [],
+                        "alternatives": [],
+                        "recommendation_status": "failed",
+                        "reason": f"preflight:{preflight.outcome}:{preflight.reason}",
+                        "duration_ms": 0,
+                        "category_id": category_id,
+                    }
+                    self.storage.record_attempt(
+                        self.run_id, "enrichment", scrub_url(url), 1, "failed",
+                        reason=f"preflight:{preflight.reason}", duration_ms=0,
+                        category_id=category_id, now=self.clock.now(),
+                    )
+                    continue
+                target_url = preflight.final_url or url
                 page = context.new_page()
 
                 def route_handler(route, request):
                     if request.url.startswith(("data:", "blob:", "about:")):
                         route.continue_()
+                        return
+                    if is_pagination_url(request.url):
+                        route_denied.append({"url": scrub_url(request.url), "reason": "pagination_disallowed"})
+                        route.abort()
                         return
                     check = self.fetch.robots.check(request.url)
                     if check.allowed:
@@ -439,10 +484,27 @@ class Navigator:
                         route.abort()
 
                 page.route("**/*", route_handler)
-                self.acquire(url)
+                self.acquire(target_url)
                 started = time.monotonic()
                 try:
-                    page.goto(url, wait_until="domcontentloaded", timeout=int(self.config.run.browser_timeout_seconds * 1000))
+                    page.goto(target_url, wait_until="domcontentloaded", timeout=int(self.config.run.browser_timeout_seconds * 1000))
+                    violation = self._landing_violation(page.url, target_url)
+                    if violation:
+                        observations[url] = {
+                            "specs": [],
+                            "alternatives": [],
+                            "recommendation_status": "failed",
+                            "reason": f"redirect_unverified:{violation}",
+                            "duration_ms": int((time.monotonic() - started) * 1000),
+                            "category_id": category_id,
+                        }
+                        self.storage.record_attempt(
+                            self.run_id, "enrichment", scrub_url(target_url), 1, "failed",
+                            reason=f"redirect_unverified:{violation}",
+                            duration_ms=observations[url]["duration_ms"],
+                            category_id=category_id, now=self.clock.now(),
+                        )
+                        continue
                     page.wait_for_timeout(self.config.enrichment.page_wait_ms)
                     for _ in range(max(0, self.config.enrichment.scroll_steps)):
                         page.evaluate(
@@ -562,3 +624,11 @@ class Navigator:
 
     def robots_check(self, url: str):
         return self.fetch.robots.check(url)
+
+    def _landing_violation(self, landed: str, expected: str) -> str | None:
+        """Fail closed when the browser landed on an unverified destination."""
+        if landed == expected:
+            return None
+        if FetchClient.host_of(landed) != FetchClient.host_of(expected):
+            return "cross_host_redirect"
+        return self.fetch.policy_reason(landed)

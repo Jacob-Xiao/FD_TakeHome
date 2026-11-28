@@ -369,19 +369,33 @@ pause state, not a downgrade.
   anything else → **fail closed** for the affected host.
 - The matcher implements RFC 9309 wildcard/`$` semantics (Python's stdlib parser
   does not support mid-pattern `*`, which would incorrectly allow `?page=` here).
-- HTTP: every URL is checked before sending.
+- HTTP: every URL is checked before sending; content redirects are followed hop
+  by hop, so each destination passes the pagination ban, its own host's robots
+  rules and the per-host rate limit **before** it is sent. Missing or illegal
+  `Location`, loops, and chains longer than 20 hops terminate the request
+  without retrying.
 - Browser: a Playwright route handler checks every request and aborts disallowed
   ones; the report includes allowed/denied counts and examples.
+- Server-side redirect hops are **not** visible to Playwright route handlers
+  (verified against a controlled receiver). The navigator resolves the chain
+  through the HTTP policy client first, loads only the verified destination in
+  the browser, and discards a page whose landing URL is not the verified one.
+  Controlled HTTP and browser tests assert the forbidden target receives **0**
+  requests.
 - **Pagination is permanently disabled.** The navigator never clicks Next;
   `is_pagination_url` hard-blocks `?page=`, `?p=`, and `?product_list_limit=`
   before any HTTP send and inside the browser route handler. The verified run
-  records `compliance.pagination_requests = 0`.
+  records `compliance.pagination_requests = 0`. A blocked redirect hop is
+  recorded as `robots_denied`; a pagination URL never appears with a `success`
+  outcome, so attempted-vs-sent stays auditable.
 - Listing only loads query-free parent/subcategory first pages. The report records
   `compliant_total`, `compliant_coverage`, `total_published`, and the
   `pagination_disallowed` reason per category.
 - Rate limit: 1 active request/second/host, single serial browser. Browser
   subresources are robots-checked and recorded in the robots evidence; HTTP totals
-  cover policy-layer requests (16 listing actions in the verified run).
+  cover policy-layer requests (16 listing actions in the verified run). Browser
+  listing and enrichment pages also issue one policy preflight GET per page;
+  both the preflight and the browser action appear in `request_attempts`.
 
 ---
 

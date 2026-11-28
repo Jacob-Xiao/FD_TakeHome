@@ -1,0 +1,380 @@
+{
+  "run_id": "20261128T015506Z-5d40ae",
+  "status": "partial",
+  "started_at": "2026-11-28T01:55:06+00:00",
+  "finished_at": "2026-11-28T01:55:39+00:00",
+  "duration_seconds": 32.56,
+  "strategy": {
+    "gloves": "algolia_api",
+    "sutures-surgical-products": "algolia_api"
+  },
+  "discovery": {
+    "sitemap_index": [
+      "https://www.safcodental.com/products.xml",
+      "https://www.safcodental.com/landing.xml",
+      "https://www.safcodental.com/index.xml",
+      "https://www.safcodental.com/blog.xml",
+      "https://www.safcodental.com/catalog.xml",
+      "https://www.safcodental.com/endodontics.xml",
+      "https://www.safcodental.com/equipment.xml",
+      "https://www.safcodental.com/laboratory.xml",
+      "https://www.safcodental.com/orthodontics.xml",
+      "https://www.safcodental.com/patient-giveaways-gifts.xml",
+      "https://www.safcodental.com/custom-personalized.xml"
+    ],
+    "categories_discovered": 173,
+    "products_in_sitemap": 3980,
+    "targets": [
+      {
+        "category_id": "gloves",
+        "url": "https://www.safcodental.com/catalog/gloves",
+        "name": "Dental Exam Gloves",
+        "path": "Dental Supplies > Dental Exam Gloves"
+      },
+      {
+        "category_id": "sutures-surgical-products",
+        "url": "https://www.safcodental.com/catalog/sutures-surgical-products",
+        "name": "Sutures & Surgical Products",
+        "path": "Dental Supplies > Sutures & surgical products"
+      }
+    ],
+    "failures": []
+  },
+  "categories": [
+    {
+      "category_id": "gloves",
+      "name": "Dental Exam Gloves",
+      "url": "https://www.safcodental.com/catalog/gloves",
+      "status": "partial",
+      "reasons": [
+        "page_missing"
+      ],
+      "pages_visited": 1,
+      "page_range": "1-1",
+      "published_total": 558,
+      "cards_raw": 100,
+      "cards_valid": 32,
+      "cards_promo": 68,
+      "cards_invalid": 0,
+      "refs_unique": 32,
+      "duplicate_refs": 0,
+      "details_ok": 12,
+      "details_failed": 0,
+      "merged": 0,
+      "last_page_evidence": null,
+      "algolia_pages": 6
+    },
+    {
+      "category_id": "sutures-surgical-products",
+      "name": "Sutures & Surgical Products",
+      "url": "https://www.safcodental.com/catalog/sutures-surgical-products",
+      "status": "partial",
+      "reasons": [
+        "page_missing"
+      ],
+      "pages_visited": 1,
+      "page_range": "1-1",
+      "published_total": 434,
+      "cards_raw": 100,
+      "cards_valid": 19,
+      "cards_promo": 81,
+      "cards_invalid": 0,
+      "refs_unique": 19,
+      "duplicate_refs": 0,
+      "details_ok": 12,
+      "details_failed": 0,
+      "merged": 0,
+      "last_page_evidence": null,
+      "algolia_pages": 5
+    }
+  ],
+  "totals": {
+    "products": 24,
+    "variants": 111,
+    "category_links": 24,
+    "items": 24,
+    "items_by_status": {
+      "ok": 24
+    },
+    "deferred": 0,
+    "circuit_open": 0,
+    "blocked": 0,
+    "gone": 0,
+    "failed": 0
+  },
+  "fields": [
+    {
+      "field": "product_name",
+      "applicable": 24,
+      "observed": 24,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "brand",
+      "applicable": 24,
+      "observed": 24,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "sku",
+      "applicable": 24,
+      "observed": 24,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "category_hierarchy",
+      "applicable": 24,
+      "observed": 24,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "product_url",
+      "applicable": 24,
+      "observed": 24,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "price",
+      "applicable": 24,
+      "observed": 24,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "unit_pack",
+      "applicable": 24,
+      "observed": 18,
+      "missing": 6,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "availability",
+      "applicable": 24,
+      "observed": 24,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "description",
+      "applicable": 24,
+      "observed": 24,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "specifications",
+      "applicable": 24,
+      "observed": 0,
+      "missing": 0,
+      "not_present": 24,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "images",
+      "applicable": 24,
+      "observed": 24,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 0
+    },
+    {
+      "field": "alternatives",
+      "applicable": 24,
+      "observed": 0,
+      "missing": 0,
+      "not_present": 0,
+      "failed": 0,
+      "not_attempted": 24
+    }
+  ],
+  "recommendations": {
+    "attempted": 0,
+    "found": 0,
+    "not_present": 0,
+    "failed": 0,
+    "not_attempted": 24
+  },
+  "http": {
+    "attempts": 31,
+    "retries": 0,
+    "outcomes": {
+      "success": 31
+    },
+    "http_status": {
+      "200": 31
+    },
+    "phases": {
+      "detail": 24,
+      "discovery": 3,
+      "listing": 4
+    }
+  },
+  "circuit": {
+    "scopes": [
+      {
+        "scope": "host",
+        "key": "www.safcodental.com",
+        "state": "closed",
+        "opens": 0,
+        "failures": 0,
+        "cooldown_multiplier": 1,
+        "open_until": null,
+        "open_total_seconds": 0.0,
+        "epoch": 0
+      },
+      {
+        "scope": "category",
+        "key": "discovery",
+        "state": "closed",
+        "opens": 0,
+        "failures": 0,
+        "cooldown_multiplier": 1,
+        "open_until": null,
+        "open_total_seconds": 0.0,
+        "epoch": 0
+      },
+      {
+        "scope": "category",
+        "key": "gloves",
+        "state": "closed",
+        "opens": 0,
+        "failures": 0,
+        "cooldown_multiplier": 1,
+        "open_until": null,
+        "open_total_seconds": 0.0,
+        "epoch": 0
+      },
+      {
+        "scope": "host",
+        "key": "a5ulkntm8n-dsn.algolia.net",
+        "state": "closed",
+        "opens": 0,
+        "failures": 0,
+        "cooldown_multiplier": 1,
+        "open_until": null,
+        "open_total_seconds": 0.0,
+        "epoch": 0
+      },
+      {
+        "scope": "category",
+        "key": "sutures-surgical-products",
+        "state": "closed",
+        "opens": 0,
+        "failures": 0,
+        "cooldown_multiplier": 1,
+        "open_until": null,
+        "open_total_seconds": 0.0,
+        "epoch": 0
+      }
+    ],
+    "events": [],
+    "probes": [],
+    "open_count": 0,
+    "open_seconds_total": 0.0
+  },
+  "degradation": {
+    "degradation_level": 0,
+    "sticky_floor": 0,
+    "events": [],
+    "skipped_levels": []
+  },
+  "robots": {
+    "checks": 31,
+    "allowed": 31,
+    "denied": 0,
+    "hosts": {
+      "www.safcodental.com": {
+        "status": 200,
+        "reason": "parsed",
+        "rules_loaded": true
+      },
+      "a5ulkntm8n-dsn.algolia.net": {
+        "status": 404,
+        "reason": "absent_allow_all",
+        "rules_loaded": true
+      }
+    },
+    "denied_examples": []
+  },
+  "reasons": {
+    "page_missing": 2
+  },
+  "backfill": {
+    "requeued": 0,
+    "pending": 0,
+    "retained_from_previous_runs": 0
+  },
+  "full_site_plan": {
+    "basis": {
+      "categories_discovered": 173,
+      "products_in_sitemap": 3980,
+      "rate_limit_per_host_per_second": 1.0,
+      "listing_page_size_assumption": 12,
+      "measured_detail_seconds": 0.966,
+      "measured_enrichment_seconds": null,
+      "sampled_enrichment_per_category": 2,
+      "assumed_cost_usd_per_hour": 0.1
+    },
+    "estimate": {
+      "listing_requests": 505,
+      "detail_requests": 3980,
+      "browser_enrichment_requests_all_products": 3980,
+      "sampled_enrichment_requests": 346,
+      "listing_hours": 0.14,
+      "detail_hours": 1.11,
+      "enrichment_hours_all_products": 8.84,
+      "total_hours_exhaustive_enrichment": 10.09,
+      "total_hours_exhaustive_range": [
+        7.06,
+        13.12
+      ],
+      "assumed_cost_usd_exhaustive": 1.01,
+      "sampled_enrichment_hours": 0.77,
+      "total_hours_sampled_enrichment": 2.01,
+      "total_hours_sampled_range": [
+        1.41,
+        2.62
+      ],
+      "assumed_cost_usd_sampled": 0.2
+    },
+    "notes": [
+      "Detail and enrichment timings are scaled from this run's measured sample.",
+      "The exhaustive total assumes enrichment for every product and is an upper bound.",
+      "The sampled total uses the default enrichment sample (2 per category) and is the expected default run.",
+      "Sitemap count is a scale reference; active SKU count may differ."
+    ]
+  },
+  "limitations": [
+    "Single-process, single-scheduler prototype; no cross-process concurrency (NFR-11).",
+    "Public-site layout can change; JSON-LD is the primary contract and HTML is secondary.",
+    "Browser enrichment is sampled per category by design, not run for every product.",
+    "robots.txt is re-read per run; an unreachable rules file fails closed for the affected host.",
+    "One or more categories are partial; see category reasons.",
+    "Listing used the public Algolia query API fallback rather than the browser UI."
+  ]
+}

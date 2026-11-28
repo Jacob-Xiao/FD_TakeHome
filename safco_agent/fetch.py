@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 
@@ -23,6 +23,11 @@ from .models import AttemptRecord, FetchResult, ItemStatus, PageType
 from .retry import backoff_delay, classify, is_neutral, parse_retry_after
 from .storage import Storage
 from .util import Clock, RobotsCheck, RobotsRules, is_pagination_url, iso, scrub_url
+
+# ADR-0009 v1.10: content redirects are followed manually, hop by hop, with the
+# same pre-send policy checks. The chain is bounded; loops terminate explicitly.
+MAX_REDIRECTS = 20
+REDIRECT_STATUS = {301, 302, 303, 307, 308}
 
 
 class HostRateLimiter:
@@ -143,6 +148,13 @@ class _HttpOutcome:
     final_url: str | None
     headers: dict[str, str] = field(default_factory=dict)
     error: str | None = None
+    # A redirect destination refused by policy before it was sent.
+    blocked_url: str | None = None
+    blocked_reason: str | None = None
+    blocked_pagination: bool = False
+    # A redirect chain that could not be followed: missing/illegal Location,
+    # loop, or hop limit. Terminal, non-retryable.
+    redirect_error: str | None = None
 
 
 class FetchClient:
@@ -171,7 +183,9 @@ class FetchClient:
         self.rng = rng or random.Random(config.run.seed)
         self.client = httpx.Client(
             timeout=config.run.request_timeout_seconds,
-            follow_redirects=True,
+            # ADR-0009 v1.10: never auto-follow. Each destination is checked
+            # against the site rules before it is sent (see _do_request).
+            follow_redirects=False,
             headers={"User-Agent": config.run.user_agent},
             transport=transport,
         )
@@ -219,16 +233,142 @@ class FetchClient:
         json_body: Any = None,
         data: Any = None,
     ) -> _HttpOutcome:
+        """Send one logical request, following redirects hop by hop.
+
+        ADR-0009 v1.10: every redirect destination passes the same pre-send
+        checks as the initial URL (pagination ban, destination-host robots,
+        executable http(s) URL) and the destination host's rate limit *before*
+        it is sent. Missing/illegal ``Location``, loops and chains longer than
+        ``MAX_REDIRECTS`` terminate the logical request without sending.
+        """
+        current_url = url
+        current_method = method
+        current_headers = dict(headers) if headers else None
+        current_json = json_body
+        current_data = data
+        visited = {self._redirect_key(url)}
+        redirects = 0
+        while True:
+            try:
+                response = self.client.request(
+                    current_method,
+                    current_url,
+                    headers=current_headers,
+                    json=current_json,
+                    data=current_data,
+                )
+                status_code = response.status_code
+                response_headers = {k.lower(): v for k, v in response.headers.items()}
+            except httpx.RemoteProtocolError as exc:
+                # httpx parses ``Location`` even with follow_redirects=False and
+                # raises here for unusable destinations (e.g. malformed port).
+                if "location header" in str(exc).lower():
+                    return _HttpOutcome(None, None, None, redirect_error="redirect_invalid_location")
+                return _HttpOutcome(None, None, None, error=f"{type(exc).__name__}:{exc}")
+            except Exception as exc:
+                return _HttpOutcome(None, None, None, error=f"{type(exc).__name__}:{exc}")
+            final_url = str(response.url)
+            if status_code not in REDIRECT_STATUS:
+                return _HttpOutcome(status_code, response.text, final_url, response_headers)
+            location = response_headers.get("location")
+            if not location:
+                return _HttpOutcome(
+                    status_code, response.text, final_url, response_headers,
+                    redirect_error="redirect_missing_location",
+                )
+            try:
+                next_url = urljoin(final_url, location.strip())
+                parts = urlsplit(next_url)
+                _ = parts.port  # a malformed port raises ValueError here
+            except ValueError:
+                return _HttpOutcome(
+                    status_code, response.text, final_url, response_headers,
+                    redirect_error="redirect_invalid_location",
+                )
+            if parts.scheme not in ("http", "https") or not parts.hostname or any(ch.isspace() for ch in parts.hostname):
+                return _HttpOutcome(
+                    status_code, response.text, final_url, response_headers,
+                    redirect_error="redirect_invalid_location",
+                )
+            key = self._redirect_key(next_url)
+            if key in visited:
+                return _HttpOutcome(
+                    status_code, response.text, final_url, response_headers,
+                    redirect_error="redirect_loop",
+                )
+            if redirects >= MAX_REDIRECTS:
+                return _HttpOutcome(
+                    status_code, response.text, final_url, response_headers,
+                    redirect_error="redirect_limit",
+                )
+            blocked = self._pre_send_block(next_url)
+            if blocked:
+                reason, pagination = blocked
+                return _HttpOutcome(
+                    status_code, response.text, final_url, response_headers,
+                    blocked_url=next_url, blocked_reason=reason, blocked_pagination=pagination,
+                )
+            self.limiter.acquire(self.host_of(next_url))
+            if current_headers:
+                # Mirror httpx: cookies are owned by the client jar, never
+                # replayed from the previous hop; credentials do not cross
+                # origins; body framing headers disappear when the body does.
+                if self._origin(next_url) != self._origin(current_url):
+                    current_headers = {
+                        k: v for k, v in current_headers.items()
+                        if k.lower() not in ("authorization", "cookie")
+                    }
+                else:
+                    current_headers = {
+                        k: v for k, v in current_headers.items() if k.lower() != "cookie"
+                    }
+            if (status_code == 303 and current_method != "HEAD") or (
+                status_code in (301, 302) and current_method == "POST"
+            ):
+                if current_headers:
+                    current_headers = {
+                        k: v for k, v in current_headers.items()
+                        if k.lower() not in ("content-length", "transfer-encoding")
+                    }
+                current_method, current_json, current_data = "GET", None, None
+            visited.add(key)
+            redirects += 1
+            current_url = next_url
+
+    @staticmethod
+    def _origin(url: str) -> tuple[str, str, int | None]:
+        parts = urlsplit(url)
+        scheme = parts.scheme.lower()
         try:
-            response = self.client.request(method, url, headers=headers, json=json_body, data=data)
-            return _HttpOutcome(
-                status_code=response.status_code,
-                text=response.text,
-                final_url=str(response.url),
-                headers={k.lower(): v for k, v in response.headers.items()},
-            )
-        except Exception as exc:
-            return _HttpOutcome(None, None, None, error=f"{type(exc).__name__}:{exc}")
+            port = parts.port
+        except ValueError:
+            port = None
+        if port is None:
+            port = 443 if scheme == "https" else 80 if scheme == "http" else None
+        return scheme, (parts.hostname or "").lower(), port
+
+    @staticmethod
+    def _redirect_key(url: str) -> str:
+        parts = urlsplit(url)
+        return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path or "/", parts.query, ""))
+
+    def _pre_send_block(self, url: str) -> tuple[str, bool] | None:
+        """Return ``(reason, is_pagination)`` when the URL must not be sent."""
+        if is_pagination_url(url):
+            return "pagination_disallowed", True
+        check = self.robots.check(url)
+        if not check.allowed:
+            return check.reason, False
+        return None
+
+    def policy_reason(self, url: str) -> str | None:
+        """Return the pre-send refusal reason for ``url`` (None when allowed).
+
+        Used by the navigator to fail closed when a browser landing URL differs
+        from the preflight-verified destination.
+        """
+        blocked = self._pre_send_block(url)
+        return blocked[0] if blocked else None
 
     @staticmethod
     def _network_decision(error: str) -> tuple[str, str]:
@@ -282,25 +422,19 @@ class FetchClient:
                 )
             return item
 
-        if is_pagination_url(url):
+        blocked = self._pre_send_block(url)
+        if blocked:
             # P0: the site's Next is a navigation to ?page=N (robots-denied);
             # ?p/?product_list_limit are not compliant full-list entries.
-            log(phase, url, 0, "robots_denied", None, "pagination_disallowed", 0, item_id, category_id)
+            reason, pagination = blocked
+            log(phase, url, 0, "robots_denied", None, reason, 0, item_id, category_id)
             self.storage.add_event(
-                self.run_id, "phase", status="pagination_disallowed",
-                reason="pagination_disallowed", category_id=category_id,
+                self.run_id, "phase" if pagination else "request",
+                status="pagination_disallowed" if pagination else "robots_denied",
+                reason=reason, category_id=category_id,
                 url_scrubbed=scrub_url(url), now=self.clock.now(),
             )
-            return result(ok=False, outcome="robots_denied", url=url, reason="pagination_disallowed")
-
-        checks = self.robots.check(url)
-        if not checks.allowed:
-            log(phase, url, 0, "robots_denied", None, checks.reason, 0, item_id, category_id)
-            self.storage.add_event(
-                self.run_id, "request", status="robots_denied", reason=checks.reason,
-                category_id=category_id, url_scrubbed=scrub_url(url), now=self.clock.now(),
-            )
-            return result(ok=False, outcome="robots_denied", url=url, reason=checks.reason)
+            return result(ok=False, outcome="robots_denied", url=url, reason=reason)
 
         gate = self.circuit.preflight(host, category_id, self.clock.now())
         if not gate.allow:
@@ -346,6 +480,38 @@ class FetchClient:
         for attempt in range(1, max_attempts + 1):
             self.limiter.acquire(host)
             outcome = self._do_request(method, url, headers=headers, json_body=json_body)
+            if outcome.blocked_reason:
+                # A redirect destination was refused by policy; it was never sent.
+                blocked_url = outcome.blocked_url or url
+                log(phase, blocked_url, attempt, "robots_denied", None, outcome.blocked_reason, 0, item_id, category_id)
+                self.storage.add_event(
+                    self.run_id, "phase" if outcome.blocked_pagination else "request",
+                    status="pagination_disallowed" if outcome.blocked_pagination else "robots_denied",
+                    reason=outcome.blocked_reason, category_id=category_id,
+                    url_scrubbed=scrub_url(blocked_url),
+                    payload={"redirect_from": scrub_url(url), "attempt": attempt},
+                    now=self.clock.now(),
+                )
+                if scope:
+                    # A probe needs a verdict; an unverified exchange never closes it.
+                    self.circuit.record_probe(
+                        scope, host if scope == "host" else category_id, host, category_id, epoch,
+                        False, self.clock.now(),
+                        detail={"note": "redirect_policy_denial", "reason": outcome.blocked_reason},
+                    )
+                return result(
+                    ok=False, outcome="robots_denied", url=url,
+                    final_url=outcome.final_url, reason=outcome.blocked_reason,
+                )
+            if outcome.redirect_error:
+                # Missing/illegal Location, loop or hop limit: no retry, one
+                # logical failure (ADR-0009 v1.10).
+                log(phase, url, attempt, "failed", outcome.status_code, outcome.redirect_error, 0, item_id, category_id)
+                last_status = outcome.status_code
+                last_final = outcome.final_url
+                last_error = outcome.redirect_error
+                decision = "failed"
+                break
             if outcome.error:
                 kind, reason = self._network_decision(outcome.error)
                 log(phase, url, attempt, kind, None, reason, 0, item_id, category_id)

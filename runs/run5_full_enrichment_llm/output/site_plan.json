@@ -1,0 +1,40 @@
+{
+  "basis": {
+    "categories_discovered": 173,
+    "products_in_sitemap": 3980,
+    "rate_limit_per_host_per_second": 1.0,
+    "listing_policy": "first_pages_only_no_pagination",
+    "measured_detail_seconds": 1.426,
+    "measured_enrichment_seconds": 8.733,
+    "sampled_enrichment_per_category": 2,
+    "assumed_cost_usd_per_hour": 0.1
+  },
+  "estimate": {
+    "listing_requests": 173,
+    "detail_requests": 3980,
+    "browser_enrichment_requests_all_products": 3980,
+    "sampled_enrichment_requests": 346,
+    "listing_hours": 0.05,
+    "detail_hours": 1.58,
+    "enrichment_hours_all_products": 9.66,
+    "total_hours_exhaustive_enrichment": 11.28,
+    "total_hours_exhaustive_range": [
+      7.9,
+      14.66
+    ],
+    "assumed_cost_usd_exhaustive": 1.13,
+    "sampled_enrichment_hours": 0.84,
+    "total_hours_sampled_enrichment": 2.46,
+    "total_hours_sampled_range": [
+      1.72,
+      3.2
+    ],
+    "assumed_cost_usd_sampled": 0.25
+  },
+  "notes": [
+    "Detail and enrichment timings are scaled from this run's measured sample.",
+    "The exhaustive total assumes enrichment for every product and is an upper bound.",
+    "The sampled total uses the default enrichment sample (2 per category) and is the expected default run.",
+    "Sitemap count is a scale reference; active SKU count may differ."
+  ]
+}

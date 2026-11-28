@@ -1,0 +1,30 @@
+{
+  "run_id": "20261128T060120Z-8794f3",
+  "status": "partial",
+  "products": 89,
+  "variants": 553,
+  "categories": [
+    {
+      "name": "Dental Exam Gloves",
+      "status": "partial",
+      "reasons": [
+        "pagination_disallowed"
+      ]
+    },
+    {
+      "name": "Sutures & Surgical Products",
+      "status": "partial",
+      "reasons": [
+        "pagination_disallowed"
+      ]
+    }
+  ],
+  "outputs": {
+    "products_csv": "C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD\\runs\\run5_full_enrichment_llm\\output\\products.csv",
+    "variants_csv": "C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD\\runs\\run5_full_enrichment_llm\\output\\variants.csv",
+    "product_categories_csv": "C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD\\runs\\run5_full_enrichment_llm\\output\\product_categories.csv",
+    "run_report_json": "C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD\\runs\\run5_full_enrichment_llm\\output\\run_report.json",
+    "site_plan_json": "C:\\Users\\30583\\Desktop\\ECE655\\JOBS\\Interview\\FD\\runs\\run5_full_enrichment_llm\\output\\site_plan.json"
+  }
+}
+exit=0

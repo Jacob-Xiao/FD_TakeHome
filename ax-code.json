@@ -1,0 +1,10 @@
+{
+  "modes": {
+    "arena": {
+      "enabled": true,
+      "maxContestants": 3,
+      "strategy": "verify_first"
+    }
+  },
+  "$schema": "https://ax-code.app/docs-assets/schema/config.schema.json"
+}
