@@ -21,7 +21,7 @@ v1.11 补充 15 项审查反馈及发布验收，具体工作顺序见 [实施�
 | B · 英文 README | 覆盖架构、方案取舍、Agent 职责、安装执行、样例结构、局限、失败处理、生产全站扩展和数据质量监控。 |
 | C · 双分类真实样例 | 同一次运行生成 `data/output/products.csv`、`variants.csv`、`product_categories.csv` 和 `run_report.json`。每类至少有一条可核对的商品关联，至少有一组可回溯的真实变体。题目允许输出文件或数据库转储，本计划采用 CSV 样例和可复现的 SQLite 入库流程。 |
 
-时间上限 24 小时。范围包括全站扩展证明、部署路径、价格库存观测时间和实际 LLM 包装补齐证据。普通评审复跑默认无密钥；项目的增强交付须通过 AC-13。JSON、Excel、额外 SQLite 转储和容器镜像为选做。
+时间上限 24 小时。范围包括全站扩展证明、部署路径、价格库存观测时间和实际 LLM 包装补齐证据。普通评审复跑默认无密钥；项目的增强交付须通过 AC-13。JSON、Excel 与额外 SQLite 转储为选做；容器镜像自 v1.13 起转为承诺交付（FR-35 / NFR-13）。
 
 ## 2. 功能需求
 
@@ -93,7 +93,7 @@ FR-16 定义无密钥基础路径，FR-23 定义由操作者显式启用的 LLM 
 | NFR-02 | 失败按三层处理：FR-15 重试 → FR-20 熔断 → FR-21 降级。**本行与 FR-15/FR-20/FR-21 的阈值为唯一数值规范源**，plan.md 与 ADR.md 只引用、不另立数值。**常量全集**：尝试上限 3；分类/主机连续失败 5/10；冷却 5/10 分钟（上限 30 分钟、倍数 ≤16）；退避 base 1s、上限 8s；`Retry-After` 封顶 60s；D1 预算 50% / 完成率 40%；D2 样本 10 与失败率 50%；D3 预算 20%；回填单轮 50；滞回 3 次评估。**时钟域**：`open_until` 与 `retry_at` 以 **UTC wall-clock** 持久化；`run_deadline` 以进程内**单调时钟**计量；`resume` 时换算比较。保留实际尝试次数、退避、熔断状态与时长、`open→close` 回填数量与 `pending_backfill`、降级级别（含 `skipped_levels`）及终态。 |
 | NFR-03 | 按 FR-17 与 FR-22 生成可查询日志（分层与权威性、级别映射、脱敏、保留与查询接口见 FR-22），并在报告中记录覆盖、缺失、重复、变体、推荐、请求和错误。使用最近可比的成功运行观察漂移。 |
 | NFR-04 | 默认运行无需密钥。可选调用的密钥从环境变量读取。日志、报告、样例和最小化夹具不含密钥或完整请求；公开 URL 的身份信息与需脱敏的参数分别处理。LLM 兜底的运行与安全约束见 NFR-12。 |
-| NFR-05 | README 给出从本地 CLI 到带 Chromium 的定时容器任务的部署路径，以及持久队列、共享存储与集中监控的演进方式。 |
+| NFR-05 | README 给出从本地 CLI 到带 Chromium 的定时容器任务的部署路径，以及持久队列、共享存储与集中监控的演进方式。可执行工件与运行边界见 NFR-13。 |
 | NFR-06 | 离线夹具验证分页、字段、故障和恢复，**含熔断状态机（可控时钟）、D0–D3 归约器与跳级、`open→close` 回填、checkpoint 原子写，以及 `resume` 后熔断冷却延续与降级级别重估**。真实运行验证站点数据及覆盖。两类证据分别记录。 |
 | NFR-07 | Agent 分工、输入输出契约与配置集中管理。通过配置增改分类和预算。 |
 | NFR-08 | 使用实际验证的依赖组合，README 给出 Chromium 安装步骤。 |
@@ -124,7 +124,7 @@ P0 已有记录，见 [实施计划 §2](plan.md#2-站点证据与开工检查) 
 
 ## 7. 审查补充需求与验收
 
-`run5` 保留为真实基线，两个分类的目录覆盖仍为 `partial`。v1.11 的代码与离线夹具已实现：反查逐 URL 对账与提前停止的 `partial` 终态、全量富集模式与标题三级回退、实体单次解码与 12 键契约、`--max-pages` 槽位、两层库存/共享 SKU 提示、按 `run_id` 持久化的报告快照与重导隔离。离线验证为 116 passed + 1 skipped。真实反查已完成：`20261128T120928Z-a03b77` 尝试 3,980 个 sitemap URL，判定 3,979、未判定 1（`/product/plaque-zapper` 重定向循环），非成员 3,831，成员 148（Gloves 92/92、Sutures 56/56），810 个变体，`pagination_requests = 0`；因该不可判定 URL 两分类保持 `partial`（`reverse_scan_undetermined`）。`run5` 固定输入重放与正式 `--enrich-all` 全量富集运行仍待产物证据。Git 已包含 `run5` 和运行索引，本地工具路径已忽略。
+`run5` 保留为真实基线，两个分类的目录覆盖仍为 `partial`。v1.11 的代码与离线夹具已实现：反查逐 URL 对账与提前停止的 `partial` 终态、全量富集模式与标题三级回退、实体单次解码与 12 键契约、`--max-pages` 槽位、两层库存/共享 SKU 提示、按 `run_id` 持久化的报告快照与重导隔离。离线验证的 v1.11 基线为 116 passed + 1 skipped（当次实测为 117 + 1；当前计数见 README）。历史反查证据（2026-11-29 前，非当前交付）：`20261128T120928Z-a03b77` 尝试 3,980 个 sitemap URL，判定 3,979、未判定 1（`/product/plaque-zapper` 重定向循环），非成员 3,831，成员 148（Gloves 92/92、Sutures 56/56），810 个变体，`pagination_requests = 0`；因该不可判定 URL 两分类保持 `partial`（`reverse_scan_undetermined`）。`run5` 固定输入重放与正式 `--enrich-all` 全量富集运行仍待产物证据。Git 已包含 `run5` 和运行索引，本地工具路径已忽略。
 
 **暂缓验收（2026-11-28，提交 a65e13c）**：AC-13 的真实 LLM 对照与 AC-15 的正式 `--enrich-all` 全量运行暂缓，当前 `data/output` 的反查运行使用 `sample` 富集（4 个商品尝试、52 条关系、37 条非空标题）。二者不作为 v1.11 已通过证据；恢复时须以新 `run_id` 重新产出报告、CSV、站点计划、manifest 与脱敏日志。
 
@@ -149,3 +149,65 @@ P0 已有记录，见 [实施计划 §2](plan.md#2-站点证据与开工检查) 
 | AC-18 | 干净签出有同一运行的三个 CSV、报告、站点计划及索引，manifest 可对账。`.ax-code/`、`ax-code.json`、`ax-code.json.lock.guard` 未跟踪且被忽略，旧启动脚本未包含在包内。候选发布物无可用凭据；Ruff 与 pytest 记录可重现，未清 lint 按范围说明。 | `git ls-files` / `git check-ignore -v`、候选包清单、仅记录路径与结论的脱敏扫描、真实测试结果及规则配置。 |
 
 发布门槛与执行排序统一引用 [实施计划](plan.md) §6–§7。本节验收不改写历史运行快照。
+
+## 8. v1.12 修复需求与验收（2026-11-29；代码已实施，WP-06 运行 deferred）
+
+本节把只读复核发现的问题转为可验收需求；**不改变 v1.11 的历史结论**，AC-13/AC-15 仍为暂缓。代码修复待批准后执行，工作包见 [实施计划](plan.md) §8，架构决策见 [ADR-0025](ADR.md)。
+
+### 8.1 修复需求
+
+| ID | 需求 |
+| --- | --- |
+| FR-29 | **字段值-状态一致性。** 导出商品/变体的非空标量必须有 `observed` 或 `inherited` 状态；空值必须对应 `missing`/`not_present`；`unit_pack` 在校验阶段由“全部变体非空且一致”聚合或重新解析得到时，必须同步回写 `observed` 与来源（`jsonld_variants` / `variant_aggregate`）。报告字段覆盖必须从同一 run 快照计算，并与 CSV 非空值一致；同时新增变体级字段覆盖（price/currency/availability/pack_size/image）。已知缺陷是 unit_pack；WP-01 同时加全字段审计测试，已合规字段只登记不改写。 |
+| FR-30 | **单一交付证据与可复现。** `47d3c9` 是不可变基线；v1.12 修正交付使用新 run（`V112_RUN_ID`，实现时生成），`a03b77` 仅作历史。README 给出复现 `47d3c9` 的精确命令（`crawl --reverse-scan --budget 10800`），`config/crawl.yaml` 默认不变；文档中的“当前”指针在 `V112_RUN_ID` 验证前指向 `47d3c9`、之后指向 `V112_RUN_ID`。测试计数绑定 release 提交与命令（117+1 仅为基线）。`data/output/` 只含当前 run 产物或 `manifest_index.json` 索引；报告不写绝对/盘符/UNC 路径。 |
+| FR-31 | **反查覆盖口径。** 报告分开 `members_found`、`compliant_reachable`、`published_total`、`coverage_basis`、`scan_yield`。listing 模式 `compliant_coverage = stored/compliant_reachable`；反查模式没有独立公布分母时 `compliant_coverage=null` 并给 `scan_yield=members_found/sitemap_urls`，不得以成员数自指；`published_total=null` 必须说明原因。README 不得在没有独立分母时使用“exact published totals”。合成 listing 计数标 `source=sitemap_scan` / `synthetic=true`；站点计划分别报告 scan 与 detail 实际次数并与 `request_attempts` 对账。 |
+| FR-32 | **类目归属导出。** `product_categories.csv` 必须包含 `category_path` 与 `source`（`listing` / `sitemap_scan`）；反查行的 `page`/`position` 允许为空或标 `synthetic`；README schema 必须与实际列一致；反查行不得被表述为 PLP 页码证据。 |
+| FR-33 | **全量富化交付证据。** v1.12 用新 run 对当前 148 个成员 PDP 执行 `--enrich-all`（固定 89 集仅作历史/可选对照，不与 148 混用）；`products_attempted` 定义为该 run 唯一成员 PDP 数（目标 148/148）；`title_coverage=relations_with_title/relations`（目标 ≥0.95）；四态固定为 `found/not_present/failed/not_attempted`；误填/覆盖已有值/跨 SKU 均为 0。通过 AC-23 不自动关闭 AC-15；若使用固定 89 集且满足 AC-15 条件，可作为 AC-15 证据单独登记。 |
+| FR-34 | **文档一致性门禁。** 新增 `tests/test_docs_consistency.py`，检查当前 run 指针（基线 `47d3c9` / v1.12 `V112_RUN_ID`）、docs 计数与 release 提交实测 pytest 计数一致（关系式，不写死 117）、`data/output/` 的 `manifest_index.json` 覆盖全部产物、报告无绝对/盘符/UNC 路径；失败时指出具体字段。 |
+
+### 8.2 补充验收
+
+| ID | 通过条件 | 证据 |
+| --- | --- | --- |
+| AC-19 | 当前样本 0 行“`pack_size` 非空但 `unit_pack` 为 `missing`”；报告 `unit_pack observed=114 / missing=34`（或按新样本重算）与 CSV 非空数一致；新增回归 `test_group_pack_state_is_observed_after_variant_aggregation` 与 `test_report_unit_pack_observed_equals_csv_non_empty` 通过。 | 目标测试 + 全量 `pytest` + `ruff`；CSV/报告交叉统计。 |
+| AC-20 | `47d3c9` 仅作为基线，`V112_RUN_ID` 为 v1.12 当前交付；`a03b77` 只出现在明确历史段落（ADR-0021/0022/0024 的既有文本按“2026-11-29 前历史证据”白名单，不要求改写）。README 有复现 `47d3c9` 的精确命令；docs 计数等于 release 提交实测 pytest 计数（基线 117+1，新增测试后同步更新）；`data/output/` 只含当前 run 或 `manifest_index.json`，索引无未覆盖文件；报告无绝对/盘符/UNC 路径。 | `rg` 清单、`pytest` 输出、`git ls-files data/output`、索引校验、报告路径扫描。 |
+| AC-21 | 报告含 `coverage_basis`、`members_found`、`compliant_reachable`、`published_total`、`scan_yield`；listing 模式 `compliant_coverage` 分母是命名独立集合且 ≠ members_found；反查模式无独立公布分母时 `compliant_coverage=null` 并给原因，`scan_yield` 另行报告；合成 listing 计数带 `source=sitemap_scan` / `synthetic=true`；`site_plan` 分别给出 scan/detail 次数并与 `request_attempts` 对账；`members_found` 为 Gloves 92 / Sutures 56；I-08 重复成员 PDP 请求=0，或显式记 deferred 并记录 148 次成本。 | `run_report.json` 字段断言 + 离线夹具 + README 口径复核。 |
+| AC-22 | 当前 148 反查样本 148/148 `category_path` 非空（Gloves / Sutures 目标路径）且 `source=sitemap_scan`；未来 listing 行 `source=listing`；无法解析 path 的行失败并列出；README schema 与实际列一致；反查行不被表述为 PLP 证据。 | CSV 列检查 + README diff + 导出测试。 |
+| AC-23 | 新 148 集 `--enrich-all` run 的 `products_attempted=148/148`；`title_coverage=relations_with_title/relations ≥0.95`；四态 `found/not_present/failed/not_attempted` 可核对；误填/覆盖/跨 SKU=0；新 run 的 CSV/报告/计划/manifest 同源；AC-15 状态另列，不因 AC-23 自动关闭。 | 新 `run_id` 产物 + 报告 + 交叉核对；若未执行则明确记 deferred，不得声称通过。 |
+| AC-24 | `tests/test_docs_consistency.py` 在本地与 CI 通过；过期 run ID/计数/绝对路径/未索引 manifest 使其失败并指出字段；历史运行快照未被改写。 | 门禁命令输出 + 失败夹具（临时文件模拟过期值）。 |
+
+### 8.3 发布门槛
+
+- **P0（FR-29、FR-30 / AC-19、AC-20）**：在任何新的“当前交付”声明前必须通过；否则只能引用历史证据并标注缺口。
+- **P1（FR-31、FR-32 / AC-21、AC-22）**：v1.12 交付必须通过；否则 `data/output/` 不得作为完整交付样本。
+- **P2（FR-33、FR-34 / AC-23、AC-24）**：完整提交必须通过；AC-23 若因预算/凭据未执行，必须显式记 deferred，不得计入已通过证据。
+- **AC-15/AC-23 关系：** AC-23 是 v1.12 的 148 集验收，不自动关闭 v1.11 的固定 89 集 AC-15；若用固定 89 集且满足 AC-15 条件，可作为 AC-15 证据单独登记，否则 AC-15 保持 deferred。
+- **历史结论**：v1.11 的 AC-13（真实 LLM 对照）与 AC-15（正式 `--enrich-all`）仍为暂缓，不因本节新增需求而改写。
+
+## 9. v1.13 部署工件需求与验收（2026-11-29）
+
+本节闭合唯一实质性缺口：此前“部署路径”只存在于 README 文字中，容器镜像被列为选做（§1、NFR-05、ADR-0006），评审无法构建或运行。**范围仅限一个最小可执行容器工件**；CI 流水线、compose、K8s 清单与镜像仓库发布明确不在本节范围。工作包见 [实施计划](plan.md) §9，架构决策见 [ADR-0026](ADR.md)。
+
+### 9.1 部署需求
+
+| ID | 需求 |
+| --- | --- |
+| FR-35 | **可执行部署工件。** 仓库根目录提供 `Dockerfile` 与 `.dockerignore`：`FROM python:3.11-slim-bookworm`；`pip install --no-cache-dir .` 安装 `safco-agent`；`playwright install --with-deps chromium` 预装浏览器与系统依赖（`PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`）；以非 root 用户 `uid 10001` 运行；入口 `ENTRYPOINT ["python","-m","safco_agent"]`，默认命令 `crawl --config config/crawl.yaml`；`/app/data`、`/app/runs` 为卷挂载点并在镜像内预建为该用户可写。README §4 给出 build/run/resume/`--reverse-scan --budget 10800`/`--llm` 的容器命令，§7 说明其生产演进。 |
+
+### 9.2 补充运行约束
+
+| ID | 约束 |
+| --- | --- |
+| NFR-13 | **容器运行边界。** 镜像内不得出现 `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` 等凭据值，只能运行时通过 `-e` 注入（衔接 NFR-04 / NFR-12）；`ENV`/`ARG` 不得声明 `*_API_KEY`，Dockerfile 不得含密钥形状字面量。构建上下文排除 `.git`、`.venv`、`data/`、`runs/`、`tests/` 与工具缓存，只保留 `safco_agent/`、`config/`、`pyproject.toml`、`README.md`。容器化不改变 NFR-11 的单进程语义，也不引入新的并发模型；镜像规模以 Chromium 必需依赖为界。 |
+
+### 9.3 补充验收
+
+| ID | 通过条件 | 证据 |
+| --- | --- | --- |
+| AC-25 | 离线：`tests/test_deployment_artifact.py` 断言 Dockerfile 基镜像、Chromium 安装、非 root `USER`、`python -m safco_agent` 入口、无 `ENV/ARG` 密钥与密钥形状字面量；`.dockerignore` 排除本地状态且保留运行输入；README 含 build/run/卷/uid/运行时密钥命令。运行：`docker build` 成功，`docker run --rm IMAGE --help` 退出 0，镜像内 `playwright --version` 可用且 `id -u` = 10001；挂载卷后可写出导出目录。真实构建在无 Docker daemon 的主机上记 **deferred + 原因**，不得声称通过。 | 目标 pytest 输出、`docker build`/`docker run` 日志、`git grep` 密钥扫描（只报位置与结论）、README diff。 |
+
+### 9.4 发布门槛
+
+- FR-35 / NFR-13 / AC-25 与既有 AC-01–AC-24 并行生效；本节不降低任何既有验收。
+- 离线门禁必须常绿；AC-25 的**运行**部分可因环境缺 Docker daemon 记 deferred，但离线部分不得 deferred。
+- 历史运行快照、`config/crawl.yaml` 默认值、CSV 列与 SQLite schema 不因本节改变。

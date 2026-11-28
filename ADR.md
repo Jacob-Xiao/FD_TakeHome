@@ -38,7 +38,7 @@ P0 实测：`/catalog/gloves/page/2` 与 `/p/2` 均 **404**；`?page=2` 服务�
 
 ## ADR-0006 · SQLite 保存查询数据，CSV 提交样例
 
-SQLite 用于本地持久化、SQL 查询和断点恢复。默认提交 `products.csv`、`variants.csv`、`product_categories.csv` 与 `run_report.json`，同一 `run_id` 下的内容可互相核对。CSV 面向表格工具的文本转义在 README 说明，SQLite 保留原值。JSON、Excel、库转储和容器镜像均为机动时间内的可选交付。
+SQLite 用于本地持久化、SQL 查询和断点恢复。默认提交 `products.csv`、`variants.csv`、`product_categories.csv` 与 `run_report.json`，同一 `run_id` 下的内容可互相核对。CSV 面向表格工具的文本转义在 README 说明，SQLite 保留原值。JSON、Excel 与库转储为机动时间内的可选交付；容器镜像自 v1.13 起为承诺交付（ADR-0026）。
 
 相较于引入数据库服务和多格式适配，这一组合能优先保障干净环境复跑与透明验收。部署说明给出本地 CLI 到定时 Chromium 容器任务的路径。依据 PDF 第 3、5–6 页。关联 FR-10、FR-11、FR-18，NFR-05，AC-04、AC-06。
 
@@ -164,7 +164,7 @@ OpenAI 无凭据时直接启用已配置的 DeepSeek；两家无凭据时继续�
 
 ## ADR-0021 · 覆盖口径前置，sitemap 反查单独验收
 
-**状态** 默认首屏策略已有样例。`--reverse-scan` 已实现逐 URL 对账（attempted/judged/undetermined/non_members/members/category_links/unscanned）、跨分类关联与提前停止的 `partial` 终态，并有离线夹具。真实运行 `20261128T120928Z-a03b77` 完成 3,980 次尝试、3,979 次判定、1 次未判定（`/product/plaque-zapper` 重定向循环）、3,831 个非成员，归集 148 个成员（Gloves 92/92、Sutures 56/56，与公布总数一致）；因该未判定 URL 两分类保持 `partial`（`reverse_scan_undetermined`），未声称目录完整。对账不变量为 `sitemap_urls = attempted + unscanned`、`attempted = judged + undetermined`、`judged = members + non_members`；`category_links` 是信息性归属计数，跨分类商品可使它大于 `members`。
+**状态** 默认首屏策略已有样例。`--reverse-scan` 已实现逐 URL 对账（attempted/judged/undetermined/non_members/members/category_links/unscanned）、跨分类关联与提前停止的 `partial` 终态，并有离线夹具。历史运行（2026-11-29 前）`20261128T120928Z-a03b77` 完成 3,980 次尝试、3,979 次判定、1 次未判定（`/product/plaque-zapper` 重定向循环）、3,831 个非成员，归集 148 个成员（Gloves 92/92、Sutures 56/56，与公布总数一致）；因该未判定 URL 两分类保持 `partial`（`reverse_scan_undetermined`），未声称目录完整。对账不变量为 `sitemap_urls = attempted + unscanned`、`attempted = judged + undetermined`、`judged = members + non_members`；`category_links` 是信息性归属计数，跨分类商品可使它大于 `members`。
 
 - README 开头先说明两个目录差额。已入库的 39/39 和 50/50 是合规可达集合的处理比例；与当次公布 92/56 相比，还差 53/6。Next 的目的 URL 受 robots 规则限制，默认只处理父、子分类首屏，交付 `partial` 及具体原因。
 - `--reverse-scan` 默认关闭，单列 `sitemap_scan` 来源。使用公开 `products.xml` 的 PDP 分类路径按完整分段核对成员，保留各归属证据。3,980 个 URL 在 1 请求/秒下约 66 分钟为请求下限；实际还受重试、页面延迟、成员重取、D3 收尾及导出影响。
@@ -174,7 +174,7 @@ OpenAI 无凭据时直接启用已配置的 DeepSeek；两家无凭据时继续�
 
 ## ADR-0022 · 展示文本归一化和现有输出契约
 
-**状态** 代码与夹具已实现。真实运行 `20261128T120928Z-a03b77` 的 148 个商品/810 个变体中：展示文本无 `&quot;`/`&reg;`/`&trade;`/`&nbsp;` 残留，`field_states_json` 全部恰为 12 键且无 `name`，OraSoothe SKU `5690102`=`5/pack`、`5690106`=`25/pack`、`5106359` 的 `3.4 oz` 留空，共享 SKU `4180087` 作为提示保留两条记录，商品/变体库存分布分列。AC-16 的 `run5` 固定输入重放仍待执行。
+**状态** 代码与夹具已实现。历史运行（2026-11-29 前）`20261128T120928Z-a03b77` 的 148 个商品/810 个变体中：展示文本无 `&quot;`/`&reg;`/`&trade;`/`&nbsp;` 残留，`field_states_json` 全部恰为 12 键且无 `name`，OraSoothe SKU `5690102`=`5/pack`、`5690106`=`25/pack`、`5106359` 的 `3.4 oz` 留空，共享 SKU `4180087` 作为提示保留两条记录，商品/变体库存分布分列。AC-16 的 `run5` 固定输入重放仍待执行。
 
 - 仅在人类可读的结构化文本入口解码一次，再调用通用空白清理。`_text()` 和 `normalize_space()` 也被标识符或其他已解码数据使用，改动面只限明确的展示字段。实体回归覆盖变体名 `&quot;` / `&reg;` / `&trade;` 与描述 `&nbsp;`；保留合法的字面文本、原始证据和身份键。
 - 以同一对外字段集生成 `field_states_json`，包含 `product_name`，不补回内部 `name`。额外来源说明在已有元数据中记录。
@@ -196,11 +196,59 @@ OpenAI 无凭据时直接启用已配置的 DeepSeek；两家无凭据时继续�
 
 ## ADR-0024 · 双分类正式交付全量尝试推荐与标题
 
-**状态** 已实现 `enrichment.mode=full` / `--enrich-all`（覆盖全部合规唯一 PDP）与标题三级回退（可见文本 → `img alt` → `aria-label`），报告区分商品尝试覆盖与关系级标题覆盖，并有离线夹具。当前 `data/output/` 的反查运行 `20261128T120928Z-a03b77` 使用默认抽样：4 个商品尝试、52 条关系、37 条非空标题（`title_coverage = 0.7115`）。正式 `--enrich-all` 全量尝试与 ≥95% 标题率仍待新 `run_id` 产物证明。
+**状态** 已实现 `enrichment.mode=full` / `--enrich-all`（覆盖全部合规唯一 PDP）与标题三级回退（可见文本 → `img alt` → `aria-label`），报告区分商品尝试覆盖与关系级标题覆盖，并有离线夹具。当前 `data/output/` 的反查运行 `20261128T154736Z-47d3c9` 使用默认抽样：4 个商品尝试、52 条关系、37 条非空标题（`title_coverage = 0.7115`）。正式 `--enrich-all` 全量尝试与 ≥95% 标题率仍待新 `run_id` 产物证明。
 
 - 正式交付运行显式启用全量模式，覆盖两类合规取得的唯一 PDP；快速复现和全站任务仍可抽样。按 `run5` 约 8.5 秒/PDP 测算，串行扫 89 个约 **12–13 分钟**，单列浏览器耗时。按实际等待和剩余预算提前停止新增任务，保留已采集结果和每项未尝试原因。
 - 优先取同一卡片或链接的可见标题，空时回退同链接 `img alt` 与 `aria-label`。去重按商品和推荐 URL，保留能与链接归属核对的标题。无可信证据时保留 URL 和空标题。`found`、`not_present`、`failed`、`not_attempted` 分别统计，单独报告非空标题率，避免用标题数量替代尝试覆盖。
 - 浏览器继续遵守 ADR-0009；不递归抓取推荐商品。验收以商品级尝试覆盖和关系级标题覆盖分别衡量，见 FR-25、AC-15。
+
+## ADR-0025 · 交付证据一致性与字段状态回写（v1.12 计划）
+
+**状态** 代码已实施（2026-11-29）：WP-01–WP-05 与 WP-07 的代码、离线夹具和文档门禁已落地，全量 `pytest`（133 passed, 1 skipped）与 Ruff `E4,E7,E9,F` 通过。WP-06 的 v1.12 `--enrich-all` 新 run 与 AC-13 真实 LLM 对照仍为 **deferred**（未执行，不计入已通过证据）；当前数据指针仍为基线 `20261128T154736Z-47d3c9`，其产物只读保留。需求与验收见 [PRD.md](PRD.md) §8（FR-29–FR-34 / AC-19–AC-24）。
+
+**背景** 只读复核当前交付 run `20261128T154736Z-47d3c9`（148 产品 / 810 变体）发现：文档仍引用历史 `a03b77`；35/148 产品 `pack_size` 非空但 `unit_pack` 状态为 `missing`；`product_categories.csv` 的 `category_path` 全空且缺少文档声称的 `source` 列；反查覆盖率以扫描自身成员数为分母；`data/output/` 混放四个 run 的 manifest；报告含本机绝对路径；交付样本 specs 0/148、alternatives 4/148。这些问题不改变请求政策或抽取主链，但会削弱“可验证交付”的结论。
+
+**决策**
+
+1. **基线 + 新 run。** `47d3c9` 是不可变基线；v1.12 修正交付使用新 run（`V112_RUN_ID`，实现时生成）。`a03b77` 及更早 run 只在明确历史段落出现；历史证据不删除、不改写；ADR-0021/0022/0024 中的 `a03b77` 记录保留为历史，当前口径以本 ADR 与 README 顶部为准。
+2. **字段状态以最终校验结果为准。** `unit_pack` 等字段在 `validate_product` 完成后若由后置聚合/重新解析得到非空值，必须同步写 `observed` 与来源；禁止出现“值非空但状态 missing”。报告字段覆盖从同一 run 快照读取，并与 CSV 非空值一致；新增变体级覆盖统计。
+3. **反查覆盖口径分离。** `members_found`（扫描找到的成员）、`compliant_reachable`（明确的合规可达集合）、`published_total`（站点公布总数，可为 `null`）、`scan_yield` 分列；listing 模式 `compliant_coverage=stored/compliant_reachable`；反查模式没有独立公布分母时 `compliant_coverage=null` 并给 `scan_yield=members_found/sitemap_urls`，禁止 `members/compliant_total` 自指；缺少公布总数时不得声称 published 100%。
+4. **导出契约补齐。** `product_categories.csv` 增加 `category_path` 与 `source`（`listing` / `sitemap_scan`）；反查行的 `page`/`position` 可为空或标 `synthetic`；README schema 与实际列一致。只新增列，不重命名/删除现有列。
+5. **样本目录与路径卫生。** `data/output/` 只放当前 run 或 `manifest_index.json`（run_id/path/sha256/item_count/generated_at/type）；非当前 run 的 manifest 移入 `data/output/archive/`，不得写入历史 run 目录；报告日志路径用相对路径/文件名，不写绝对/盘符/UNC 路径。
+6. **全量富化单独验收。** v1.12 用新 run 对当前 148 个成员 PDP 执行 `--enrich-all`，不覆盖 `47d3c9`；报告 `products_attempted=148/148`、`title_coverage=relations_with_title/relations`（目标 ≥0.95）与 specs/alternatives 四态；LLM 保持可选，不把 P5 历史证据混入当前 run；AC-23 不自动关闭 AC-15。
+7. **文档一致性门禁（已实现）。** 新增 `tests/test_docs_consistency.py` 检查当前 run 指针（基线 `47d3c9` / v1.12 `V112_RUN_ID`）、docs 计数与 release 实测 pytest 计数一致（关系式，不写死 117）、`data/output/` 的 `manifest_index.json` 覆盖全部产物、报告无绝对/盘符/UNC 路径；过期值使门禁失败并指出字段。
+
+**后果** 代码改动限于 `validator.py`、`orchestrator.py`、`export.py`、`navigator.py`、`cli.py`、README/runs README 与测试；`config/crawl.yaml` 默认值保持不变，不需要 SQLite schema migration，不改变公共 CLI 命令与请求/熔断/降级语义；CSV 只做增量列，旧脚本仍可读。代价是报告/README 需要在 `V112_RUN_ID` 下重新生成，且 `--enrich-all` 会增加一次运行时间。
+
+**拒绝的方案** ①只重写样例输出、不修字段状态（掩盖 bug）；②保留自指覆盖率（会误导“已覆盖公布目录”）；③删除 specs/alternatives 字段（不诚实，且题目要求尽可能覆盖）；④全量重构或迁移数据库（超出 24h 原型范围）。
+
+**实施边界** 先 P0（字段状态、run 证据），再 P1（反查口径、类目导出、目录卫生），最后 P2（全量富化、文档门禁）；每个 WP 先红后绿、独立提交；历史 run 快照只读保留。
+
+**关联** [plan.md](plan.md) §8；[PRD.md](PRD.md) §8 / FR-29–FR-34 / AC-19–AC-24。
+
+## ADR-0026 · 用容器镜像固化部署路径（v1.13）
+
+**状态** 已实施并验证（2026-11-29）：新增 `Dockerfile`、`.dockerignore`、`tests/test_deployment_artifact.py` 与 README §4/§7 容器命令；离线门禁通过。真实构建在本机 Docker 29.4.3 通过——`docker build -t safco-agent:0.1.0 .` 退出 0（镜像 `dba5834c4b2f`，2 GB）；`docker run --rm IMAGE --help` 退出 0；`id -u` 与 `id -g` 均为 10001；`playwright --version` = 1.65.2 且 headless Chromium 实际启动成功（`159.0.8154.6`）；默认命令能解析 `config/crawl.yaml`；以非 root 向挂载卷写入成功，而向 `/app/pyproject.toml` 写入被拒（源码 root 只读）。离线门禁另扫描 COPY 进镜像的 `safco_agent/`、`config/`、`README.md` 与 `pyproject.toml`，无密钥形状字面量；`.dockerignore` 以 `**/` 覆盖嵌套 `.env`、`__pycache__`、字节码与缓存目录。首次构建在 `python:3.11-slim-bookworm` 上因 Playwright 内置 Node 缺 `libatomic1` 失败（exit 127），已在同一层安装该库后重建通过。无 Docker daemon 的环境仍按 deferred 记录。需求与验收见 [PRD.md](PRD.md) §9（FR-35 / NFR-13 / AC-25）。
+
+**背景** 此前“部署路径”只有 README §7 的文字，PRD §1、NFR-05 与 ADR-0006 都把容器镜像列为“机动时间内的可选交付”，评审无法直接构建或运行。这是题目 Expected scope“production-minded design → deployment path”下唯一的实质性缺口；其余字段弱项已由站点事实（无规格表）或采样策略（推荐 2/类目）解释。
+
+**决策**
+
+1. **单一 Dockerfile 即部署单元。** 不引入 compose 或 K8s 清单：原型是单进程批处理 CLI（NFR-11），编排层不增加可验证价值，只会扩大交付面。
+2. **基镜像与浏览器。** `python:3.11-slim-bookworm` 对齐 `requires-python >=3.11`；`playwright install --with-deps chromium` 只装 Chromium 及必需系统库，浏览器固定在 `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`，便于非 root 读取。
+3. **非 root 运行。** 以 `uid 10001` 运行；预建 `/app/data`、`/app/runs` 并**只对这两个卷挂载点 chown**，应用代码与配置保持 root 只读（最小权限）；README 说明 Linux 挂载目录的 ownership 处理。
+4. **不可变包安装。** `pip install --no-cache-dir .`（非 editable），入口 `python -m safco_agent`，默认命令 `crawl --config config/crawl.yaml`。
+5. **数据与密钥边界。** 数据、日志、导出只写挂载卷；凭据只在运行时 `-e` 注入，镜像的 `ENV`/`ARG` 不含 `*_API_KEY`（NFR-04 / NFR-12）。
+6. **构建上下文收敛。** `.dockerignore` 排除 `.git`、`.env`、`.venv`、`data/`、`runs/`、`tests/`、缓存与本地工具配置，保留 `safco_agent/`、`config/`、`pyproject.toml`、`README.md`；镜像不携带本机证据或凭据。
+7. **离线门禁 + 可选运行证据。** `tests/test_deployment_artifact.py` 断言上述不变量；`docker build`/`docker run` 作为 AC-25 的运行证据单独记录，缺 daemon 时显式 deferred。
+
+**后果** 新增约 2 GB 镜像（实测 `safco-agent:0.1.0`，含 Chromium 199 MB、headless shell 126 MB 与约 325 MB 系统库）与首次构建的下载；不改变 CLI 命令、CSV 列、SQLite schema、请求/熔断/降级语义与历史快照。README 的 pytest 计数需随新增测试同步（当前 `139 passed, 1 skipped`），否则 `tests/test_docs_consistency.py` 直接失败。
+
+**拒绝的方案** ①维持“只有 README 文字”的部署路径（评审无法执行，缺口不闭合）；②compose + K8s CronJob（原型无多服务，属过度设计）；③distroless/scratch（Chromium 动态依赖成本高，调试困难）；④把配置或密钥烘焙进镜像（违反 NFR-04 / NFR-12）。
+
+**实施边界** 新增 `Dockerfile`、`.dockerignore`、`tests/test_deployment_artifact.py`；修改 `README.md`、`PRD.md`、`ADR.md`、`plan.md`。`safco_agent/*.py`、`config/crawl.yaml` 默认值、CSV 列、SQLite schema 与 `data/output/` 历史快照冻结。
+
+**关联** [plan.md](plan.md) §9；[PRD.md](PRD.md) §9 / FR-35 / NFR-13 / AC-25；ADR-0006（交付组合）、ADR-0019（日志权威层）、ADR-0025（v1.12 证据一致性）。
 
 ## 审查反馈索引
 
@@ -218,6 +266,8 @@ OpenAI 无凭据时直接启用已配置的 DeepSeek；两家无凭据时继续�
 | OBS-09 共享 SKU | #12 | ADR-0022 | FR-26 / AC-16 |
 | OBS-10 库存验收 | #13 | ADR-0022 | FR-26 / AC-16 |
 | OBS-11 提交卫生 | #14、#15 | ADR-0023 | FR-28 / AC-18 |
+| OBS-13 交付一致性 | v1.12 复核 | ADR-0025 | FR-29–FR-34 / AC-19–AC-24 |
+| OBS-14 部署工件 | v1.13 缺口 | ADR-0026 | FR-35 / NFR-13 / AC-25 |
 
 ## 复核记录
 

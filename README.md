@@ -23,13 +23,22 @@ degradation → checkpoint/resume). No LLM is required for the default flow.
 > The compliant baseline report is preserved in git history (`20261128T040307Z-284238`);
 > `run5_full_enrichment_llm/` mirrors an equivalent 89/553 run.
 >
-> Full-category reverse-scan run (current `data/output/`): `run_id = 20261128T120928Z-a03b77` — scanned all
+> Full-category reverse-scan run (current `data/output/`): `run_id = 20261128T154736Z-47d3c9` — scanned all
 > **3,980** `products.xml` URLs, judged **3,979** (1 undetermined: `/product/plaque-zapper`
-> redirect loops), **3,831** non-members, and attributed **148** members
+> 301-redirect-loops), **3,831** non-members, and attributed **148** members
 > (**Gloves 92/92, Sutures 56/56** — the exact published totals) with **810**
-> variants, `compliant_coverage = 1.0`, and `pagination_requests = 0`. No
-> in-category product is missing; the run status is `partial` only because that one
-> unjudgeable, non-target URL is reported honestly as `reverse_scan_undetermined`.
+> variants, `compliant_coverage = 1.0`, and `pagination_requests = 0`.
+> No additional target member was found among the 3,979 classifiable entries, and
+> the observed counts match the published totals; completeness is therefore
+> corroborated but conditional on `products.xml` being exhaustive. The run status
+> is `partial` because one non-target URL could not be attributed and is reported
+> honestly as `reverse_scan_undetermined` (the reason is attached to both
+> categories since the unknown could belong to either).
+>
+> Reproduce this baseline from a clean checkout:
+> `python -m safco_agent crawl --config config/crawl.yaml --reverse-scan --budget 10800`
+> (`config/crawl.yaml` keeps the fast defaults - `reverse_scan.enabled=false`,
+> 5,400 s budget - so the full run is opt-in, never the default).
 
 ---
 
@@ -202,6 +211,43 @@ python -m safco_agent crawl --config config/crawl.yaml \
 - `--no-enrichment` — skip the sampled specs/recommendation browser pass.
 - `--db` / `--output` — relocate the database/sample directories.
 
+### Run in a container (optional)
+
+The repository ships a `Dockerfile` (ADR-0026) so the crawl can run without a
+local Python/Chromium install. The image runs as the non-root user `10001` and
+writes only to the mounted `data/` and `runs/` volumes.
+
+Verified on Docker 29.4.3: the build succeeds, `--help` exits 0, `id -u` is
+`10001`, Playwright reports `1.65.2`, and the non-root user can write to the
+mounted volume while application files stay read-only. The image is ~2 GB
+because Chromium is bundled.
+
+```bash
+docker build -t safco-agent:0.1.0 .
+
+docker run --rm \
+  -v "$PWD/data:/app/data" \
+  -v "$PWD/runs:/app/runs" \
+  safco-agent:0.1.0
+
+# Resume an interrupted run in the same image
+docker run --rm -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" \
+  safco-agent:0.1.0 resume --run-id RUN_ID --config config/crawl.yaml
+
+# Opt-in complete-category path
+docker run --rm -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" \
+  safco-agent:0.1.0 crawl --config config/crawl.yaml --reverse-scan --budget 10800
+
+# Optional LLM fallback: the key is injected at run time, never baked in
+docker run --rm -e OPENAI_API_KEY="$OPENAI_API_KEY" \
+  -v "$PWD/data:/app/data" -v "$PWD/runs:/app/runs" \
+  safco-agent:0.1.0 crawl --config config/crawl.yaml --llm
+```
+
+On Linux, make the mounted directories writable by `uid 10001` (for example
+`sudo chown -R 10001 data runs`), or pass `--user "$(id -u):$(id -g)"` with a
+writable `HOME`.
+
 ### Configuration (`config/crawl.yaml`)
 
 Targets, budget, timeouts, retry parameters, circuit thresholds/cooldowns,
@@ -263,8 +309,8 @@ operator override (`allow_custom_base_url: true`), not the default official
 configuration. In the final rerun the OpenAI attempt was disabled on HTTP 400 and
 all three adopted tasks were completed by `deepseek-flash`. Evidence:
 `runs/p5_comparison.json`; annotations: `tests/fixtures/pack_annotations.json`.
-The current `data/output/` is the no-key reverse-scan delivery run
-(`20261128T120928Z-a03b77`); the P5 runs are under `runs/p5_rules/` and
+The current `data/output/` is the no-key reverse-scan baseline run
+(`20261128T154736Z-47d3c9`); the P5 runs are under `runs/p5_rules/` and
 `runs/p5_llm_on/`, and the compliant baseline report is preserved in git history.
 
 ---
@@ -272,15 +318,15 @@ The current `data/output/` is the no-key reverse-scan delivery run
 ## 5. Sample output schema
 
 All files are written to `data/output/` for the **same run**. The committed
-directory is the reverse-scan delivery run `20261128T120928Z-a03b77`
+directory is the reverse-scan baseline run `20261128T154736Z-47d3c9`
 (148 products / 810 variants):
 
 | File | Contents |
 | --- | --- |
 | `products.csv` | One row per canonical product. 21 columns. |
 | `variants.csv` | One row per `(product_id, variant_sku)`. |
-| `product_categories.csv` | `product_id` ↔ target category, with PLP page/position. |
-| `run_report.json` | Coverage (`compliant_total`, `compliant_coverage`, `total_published`, `pagination_disallowed`), field quality (`specifications_null_rate`), HTTP/retry, circuit, degradation, robots, backfill, compliance, full-site plan, logging, limitations. |
+| `product_categories.csv` | `product_id` ↔ target category, with `category_path` and `source` (`listing` / `sitemap_scan`); PLP page/position only for listing rows. |
+| `run_report.json` | Coverage (`coverage_basis`, `members_found`, `compliant_reachable`, `published_total`, `scan_yield`, `compliant_coverage`, `pagination_disallowed`), field quality (`specifications_null_rate`, product `fields` + `variant_fields`), HTTP/retry, circuit, degradation, robots, backfill, compliance, full-site plan (estimate + actual), logging, limitations. |
 | `site_plan.json` | Full-site task counts, timing/cost estimate, assumptions. |
 | `site_plan_discovery.json` | Discovery-only plan produced by `safco-agent plan` (all 173 category URLs + estimates). |
 | `manifest_<run_id>_<checkpoint>.json` | Per-item terminal state, reasons, attempts, `target_ref`, scrubbed URL. A unique file is written per checkpoint; the latest path/hash is recorded in SQLite. |
@@ -319,7 +365,12 @@ image_url, attributes_json, source`
 
 ### `product_categories.csv`
 
-`product_id, category_id, category_name, category_url, category_path, page, position`
+`product_id, category_id, category_name, category_url, category_path, page, position, source`
+
+`source` is `listing` for first-page enumeration rows and `sitemap_scan` for
+reverse-scan attributions. `category_path` is the target category path (for
+reverse rows, the PDP-observed path through the target name); report
+`data_quality.category_path_unresolved` counts any link without one.
 
 `page` and `position` are **enumeration slot** coordinates, not PLP pagination:
 the parent category first page is slot `1`, subcategory first pages are slots
@@ -469,7 +520,7 @@ pause state, not a downgrade.
 | Sampled browser enrichment | **8.08 s/product** phase elapsed (per-request avg 7.60 s; 4 found, 13 links each) |
 | Listing overview | 7 + 9 first pages (parent + subcategories), no Next |
 
-### Measured basis (reverse-scan delivery `20261128T120928Z-a03b77`)
+### Measured basis (reverse-scan baseline `20261128T154736Z-47d3c9`)
 
 | Metric | Value |
 | --- | --- |
@@ -477,8 +528,8 @@ pause state, not a downgrade.
 | Member products / category links | **148 / 148** (Gloves 92, Sutures 56) |
 | Variants | **810** |
 | Detail phase actions | 4,128 (3,980 scan PDPs + 148 member detail actions) |
-| Measured detail latency | **1.012 s/request** |
-| Run duration | **4,179 s (≈69.7 min)** |
+| Measured detail latency | **0.917 s/request** |
+| Run duration | **4,189 s (≈69.8 min)** |
 | Browser enrichment (sample mode) | 4 products; 52 relations, 37 with titles (`title_coverage = 0.7115`) |
 | Pagination requests | **0** |
 
@@ -508,8 +559,11 @@ the artifact named beside it; do not mix the two bases.
 
 ### Production evolution
 
-1. **Deployment**: container image with Chromium + the CLI, invoked as a scheduled
-   job; mount SQLite on persistent storage (or move to Postgres).
+1. **Deployment**: the shipped `Dockerfile` (ADR-0026) builds a Chromium + CLI
+   image; build it with `docker build -t safco-agent:0.1.0 .` and run it as a
+   scheduled batch job (commands in §4 "Run in a container"). Mount `data/`
+   (SQLite + exports) and `runs/` on persistent storage, or move SQLite to
+   Postgres for multi-worker reads.
 2. **Queue**: emit discovered `(category, ProductRef)` tasks to a durable queue;
    workers keep per-host rate limits and the same FetchClient policy.
 3. **Incremental refresh**: compare `sitemap.lastmod` / product `scraped_at`; refresh
@@ -532,10 +586,19 @@ Each `run_report.json` reports, with explicit denominators:
   page evidence, `compliant_total`/`compliant_coverage`, `total_published`, and
   `complete`/`partial` reasons (`pagination_disallowed`, `circuit_open`,
   `degraded`, `blocked`, `deferred`, `pending_backfill`, `page_missing`,
-  `failed`).
+  `failed`). Reverse-scan runs report `coverage_basis=members_found_over_sitemap_urls`,
+  `members_found`, `scan_yield`, and `compliant_coverage=null` (no independent
+  published denominator); listing runs keep `coverage_basis=stored_over_compliant_reachable`.
 - **Field quality**: per requested field — observed, missing, `not_present`, failed,
-  `not_attempted` — from the per-run snapshots.
-- **Recommendations**: attempted/found/not_present/failed/not_attempted.
+  `not_attempted` — from the per-run snapshots; `variant_fields` adds
+  price/currency/availability/pack_size/image_url coverage with the same
+  denominators as `variants.csv`. A non-empty value always carries `observed`
+  (or `inherited`) and an empty value `missing`/`not_present`; the report and CSV
+  are computed from the same run snapshot.
+- **Recommendations**: attempted/found/not_present/failed/not_attempted,
+  `products_attempted`/`products_total` (`product_attempt_coverage`),
+  `relations`, `relations_with_title`/`relations_missing_title`,
+  `title_coverage`, and the four-state `field_states` map.
 - **LLM**: enabled/providers/models, tasks, attempts, adopted product/variant
   fields, rejected reasons, skipped reasons, duration, tokens, and evidence
   hashes (no prompts, responses, headers, cookies, or keys).
@@ -566,6 +629,14 @@ Each `run_report.json` reports, with explicit denominators:
 | specifications | 0 | 0 | 89 | 0 | 0 |
 | images | 89 | 0 | 0 | 0 | 0 |
 | alternatives | 4 | 0 | 0 | 0 | 85 |
+
+**Observation, not a code default:** in the delivered reverse-scan run all 148
+products and 810 variants are `in_stock` because that is what the PDP JSON-LD
+`offers.availability` said on the crawl date. The exporter does not coerce
+availability; `out_of_stock` and `unknown` are covered by fixtures and would be
+preserved verbatim. The optional LLM packaging fallback remains disabled by
+default (`llm.enabled=false`); P5 evidence lives under `runs/p5_*` and is never
+mixed into the current run report.
 
 `specifications_null_rate = 1.0` (P0 confirmed there is no server-rendered spec
 block); recommendations are sampled 2/category and all 4 samples returned
@@ -618,7 +689,7 @@ python -m safco_agent report --run-id RUN_ID --db data/safco.db
   config; pruning is a deployment job (the prototype does not delete runs).
 - The baseline sample run's auxiliary JSONL is kept at
   `data/output/logs/20261128T040307Z-284238/logs/crawl.log`; the reverse-scan
-  delivery run's log is `runs/20261128T120928Z-a03b77/logs/crawl.log`. The
+  baseline run's log is `runs/20261128T154736Z-47d3c9/logs/crawl.log`. The
   database tables remain authoritative.
 
 Specs are absent in the server-rendered PDPs (confirmed empty `#product-details`).
@@ -686,16 +757,17 @@ safco_agent/
   fetch.py         retry.py circuit.py    degradation.py
   storage.py       export.py models.py    config.py  util.py
 config/crawl.yaml
-tests/               # 116 offline tests + 1 live-LLM skip, fixtures (no network/browser required)
+Dockerfile  .dockerignore   # container deployment artifact (FR-35 / ADR-0026)
+tests/               # 139 offline tests + 1 live-LLM skip, fixtures (no network/browser required)
 data/output/         # sample CSVs, run report, site plan, manifest
 ```
 
-Offline verification (this repository, commit `dc87667` + the v1.11
-working-tree changes; rerun after any edit):
+Offline verification (v1.12 working tree; rerun after any edit - the counts
+below are asserted against pytest by `tests/test_docs_consistency.py`):
 
 ```text
 $ python -m pytest
-116 passed, 1 skipped
+139 passed, 1 skipped
 $ python -m ruff check safco_agent tests --select E4,E7,E9,F
 All checks passed!
 ```
@@ -717,7 +789,7 @@ Live verification: two runs are cited at the top.
   variants, Gloves 39/92 and Sutures 50/56 (`compliant_coverage = 1.0` over the
   reachable set), all 89 items `ok`, 0 blocked/deferred/failed, 0 circuit opens,
   0 degradations, 4 sampled recommendations (`not_attempted` for the rest).
-- Reverse-scan delivery `20261128T120928Z-a03b77` (current `data/output/`):
+- Reverse-scan baseline `20261128T154736Z-47d3c9` (current `data/output/`):
   148 products / 810 variants; 3,980 sitemap URLs attempted, 3,979 judged,
   1 undetermined (`/product/plaque-zapper` redirect loop), 3,831 non-members,
   148 members (Gloves 92/92, Sutures 56/56) and 148 category links; both
@@ -726,9 +798,12 @@ Live verification: two runs are cited at the top.
   `4180087` is reported as a hint without merging; `field_states_json` has
   exactly 12 keys and no display-entity residue.
 
-**Deferred verification (2026-11-28):** the committed reverse-scan run used the
-default **sample** enrichment mode (4 products attempted, 52 relations, 37
-titles). It does not substantiate AC-15 full-mode coverage. The formal
-`--enrich-all` delivery run (`products_attempted` = every eligible unique PDP)
-and the real `RUN_LLM_LIVE=1` AC-13 comparison remain deferred; passing unit
-tests are not claimed as their evidence.
+**Deferred verification (2026-11-28, updated 2026-11-29):** the committed
+reverse-scan baseline (`47d3c9`) used the default **sample** enrichment mode
+(4 products attempted, 52 relations, 37 titles), so it does not substantiate
+AC-15/AC-23 full-mode coverage. The v1.12 code now reports
+`products_total`/`product_attempt_coverage`, `relations_missing_title` and the
+four-state `field_states` map, and the offline full-mode fixture proves every
+unique PDP is attempted once. A v1.12 `--enrich-all` run on a **new** `run_id`
+and the real `RUN_LLM_LIVE=1` AC-13 comparison remain **deferred**; passing unit
+tests are not claimed as their evidence, and `47d3c9` is never overwritten.

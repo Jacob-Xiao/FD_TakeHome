@@ -1,13 +1,13 @@
 {
   "basis": {
-    "measured_from_run_id": "20261128T120928Z-a03b77",
+    "measured_from_run_id": "20261128T154736Z-47d3c9",
     "categories_discovered": 173,
     "products_in_sitemap": 3980,
     "rate_limit_per_host_per_second": 1.0,
     "listing_policy": "sitemap_pdp_reverse_scan",
     "enrichment_mode": "sample",
-    "measured_detail_seconds": 1.012,
-    "measured_enrichment_seconds": 9.868,
+    "measured_detail_seconds": 1.014,
+    "measured_enrichment_seconds": 9.86,
     "sampled_enrichment_per_category": 2,
     "assumed_cost_usd_per_hour": 0.1
   },
@@ -18,15 +18,15 @@
     "sampled_enrichment_requests": 346,
     "listing_hours": 0.05,
     "detail_hours": 1.12,
-    "enrichment_hours_all_products": 10.91,
-    "total_hours_exhaustive_enrichment": 12.08,
+    "enrichment_hours_all_products": 10.9,
+    "total_hours_exhaustive_enrichment": 12.07,
     "total_hours_exhaustive_range": [
       8.45,
-      15.7
+      15.69
     ],
     "assumed_cost_usd_exhaustive": 1.21,
     "sampled_enrichment_hours": 0.95,
-    "total_hours_sampled_enrichment": 2.11,
+    "total_hours_sampled_enrichment": 2.12,
     "total_hours_sampled_range": [
       1.48,
       2.75
