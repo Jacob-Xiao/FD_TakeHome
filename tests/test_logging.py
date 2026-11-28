@@ -234,6 +234,8 @@ def test_end_to_end_creates_auxiliary_log_and_report_section(tmp_path):
     log_path = config.log_file(result["run_id"])
     assert log_path.exists()
     entries = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    # Stable bytes across platforms: the JSONL log must use LF, never CRLF.
+    assert b"\r\n" not in log_path.read_bytes()
     assert any(entry.get("event") == "run_start" for entry in entries)
     assert any(entry.get("event") == "detail_terminal" for entry in entries)
     assert all(entry.get("run_id") == result["run_id"] for entry in entries)

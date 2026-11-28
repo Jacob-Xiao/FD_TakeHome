@@ -1,7 +1,7 @@
 {
   "index_version": 1,
   "run_id": "20261128T193826Z-dc0c57",
-  "generated_at": "2026-11-28T20:45:34+00:00",
+  "generated_at": "2026-11-28T21:02:58+00:00",
   "files": [
     {
       "path": "archive/manifest_20261128T040307Z-284238_20261128T040614-9c3cf6.json",
@@ -37,16 +37,16 @@
       "sha256": "f6ca4e9e9df1994f2fc9abf1d54fadec5a06d6ca6e71e6bd126a76399aad8ca4",
       "bytes": 52563,
       "item_count": 148,
-      "generated_at": "2026-11-28T16:57:25+00:00"
+      "generated_at": "2026-11-28T20:56:58+00:00"
     },
     {
       "path": "logs/20261128T040307Z-284238/logs/crawl.log",
       "run_id": null,
       "type": "log",
-      "sha256": "96e959af08a9bbbbe05dc1ce6b9e5abe213f197ca9a48aa12b8c2aa073c18ee0",
-      "bytes": 63760,
+      "sha256": "96a6c1876b13855676de94a1e5339015f928a1848993940ba70114b4904ccdb9",
+      "bytes": 63572,
       "item_count": null,
-      "generated_at": "2026-11-28T04:06:14+00:00"
+      "generated_at": "2026-11-28T21:02:57+00:00"
     },
     {
       "path": "manifest_20261128T193826Z-dc0c57_20261128T204534-b312d2.json",
@@ -55,7 +55,7 @@
       "sha256": "6fc53110e617df7a3f6e72a909f6d787f21a71a2fc208c7d68b6ee48bc649e4d",
       "bytes": 57003,
       "item_count": 148,
-      "generated_at": "2026-11-28T20:45:34+00:00"
+      "generated_at": "2026-11-28T20:56:58+00:00"
     },
     {
       "path": "product_categories.csv",
@@ -64,7 +64,7 @@
       "sha256": "abd6360cd99ea15062ac6054d9bed8eac0f8ffe2296a957922aa15f61009dc43",
       "bytes": 23645,
       "item_count": 148,
-      "generated_at": "2026-11-28T20:45:34+00:00"
+      "generated_at": "2026-11-28T21:02:30+00:00"
     },
     {
       "path": "products.csv",
@@ -73,34 +73,34 @@
       "sha256": "ed6aaf8b4a27e0f6c807dc7ce03bb60694dc5c0224c9a134e7c5eb59252bfd3b",
       "bytes": 436926,
       "item_count": 148,
-      "generated_at": "2026-11-28T20:45:34+00:00"
+      "generated_at": "2026-11-28T21:02:30+00:00"
     },
     {
       "path": "run_report.json",
       "run_id": "20261128T193826Z-dc0c57",
       "type": "report",
-      "sha256": "9115cac56691e4f7d372ed05288c854a6f2ef082026a2ccd0e04516c0cffde06",
-      "bytes": 25581,
+      "sha256": "c8de2db59f62372e53ecc4c26e890516209e3bfc72eb2fa8946b39c4d025589b",
+      "bytes": 24634,
       "item_count": 148,
-      "generated_at": "2026-11-28T20:45:34+00:00"
+      "generated_at": "2026-11-28T21:02:57+00:00"
     },
     {
       "path": "site_plan.json",
       "run_id": "20261128T193826Z-dc0c57",
       "type": "site_plan",
-      "sha256": "c95dbbf187386275758f7c928cc0ca9f1972fc0147494aa87cbf9325ec39ea5d",
-      "bytes": 1832,
+      "sha256": "a371804eefc07ae8f9b997396c0607435bf31dc5ff1ac86bed65a810b07cd42f",
+      "bytes": 1779,
       "item_count": null,
-      "generated_at": "2026-11-28T20:45:34+00:00"
+      "generated_at": "2026-11-28T21:02:57+00:00"
     },
     {
       "path": "site_plan_discovery.json",
       "run_id": null,
       "type": "site_plan",
-      "sha256": "b7ca2aeb5f212e842ebe0aae17c2a9b979bea8e3cc41623893bb3d8ee1f9d435",
-      "bytes": 15344,
+      "sha256": "e876fe6446ad7e1cfa6d508228f26d3f890e3dbaa8e105303eda0fad95d3ec1b",
+      "bytes": 15130,
       "item_count": null,
-      "generated_at": "2026-11-28T04:16:08+00:00"
+      "generated_at": "2026-11-28T21:02:57+00:00"
     },
     {
       "path": "variants.csv",
@@ -109,7 +109,7 @@
       "sha256": "529287f1da01f69e1524c23e5c71ec9d19f7f7914781b52ceb123b8989656d06",
       "bytes": 193246,
       "item_count": 810,
-      "generated_at": "2026-11-28T20:45:34+00:00"
+      "generated_at": "2026-11-28T21:02:30+00:00"
     }
   ]
 }
