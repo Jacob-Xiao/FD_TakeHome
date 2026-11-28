@@ -627,8 +627,20 @@ class Navigator:
 
     def _landing_violation(self, landed: str, expected: str) -> str | None:
         """Fail closed when the browser landed on an unverified destination."""
-        if landed == expected:
+        if self._url_key(landed) == self._url_key(expected):
             return None
         if FetchClient.host_of(landed) != FetchClient.host_of(expected):
             return "cross_host_redirect"
-        return self.fetch.policy_reason(landed)
+        return "unverified_destination"
+
+    @staticmethod
+    def _url_key(url: str) -> tuple[str, str, int | None, str, str]:
+        parts = urlsplit(url)
+        scheme = parts.scheme.lower()
+        port = parts.port
+        if port is None:
+            port = 443 if scheme == "https" else 80 if scheme == "http" else None
+        path = parts.path or "/"
+        if path != "/":
+            path = path.rstrip("/")
+        return scheme, (parts.hostname or "").lower(), port, path, parts.query

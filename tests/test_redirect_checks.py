@@ -202,3 +202,20 @@ def test_enrichment_redirect_to_forbidden_target_never_reaches_receiver(tmp_path
         assert observations[url]["reason"].startswith("preflight:")
     finally:
         site.stop()
+
+
+def test_same_host_unverified_landing_is_rejected():
+    """A same-host but different path is not the preflight-verified destination."""
+    from types import SimpleNamespace
+
+    navigator = object.__new__(Navigator)
+    navigator.fetch = SimpleNamespace(policy_reason=lambda url: None)
+    assert navigator._landing_violation(
+        "http://example.test/other", "http://example.test/verified"
+    ) == "unverified_destination"
+    assert navigator._landing_violation(
+        "http://example.test/verified/", "http://example.test/verified"
+    ) is None
+    assert navigator._landing_violation(
+        "http://other.test/verified", "http://example.test/verified"
+    ) == "cross_host_redirect"
