@@ -1,42 +1,54 @@
 {
   "basis": {
-    "measured_from_run_id": "20261128T154736Z-47d3c9",
+    "measured_from_run_id": "20261128T193826Z-dc0c57",
     "categories_discovered": 173,
     "products_in_sitemap": 3980,
     "rate_limit_per_host_per_second": 1.0,
     "listing_policy": "sitemap_pdp_reverse_scan",
     "enrichment_mode": "sample",
-    "measured_detail_seconds": 1.014,
-    "measured_enrichment_seconds": 9.86,
+    "measured_detail_seconds": 1.011,
+    "measured_enrichment_seconds": 9.425,
     "sampled_enrichment_per_category": 2,
     "assumed_cost_usd_per_hour": 0.1
   },
   "estimate": {
-    "listing_requests": 173,
-    "detail_requests": 3980,
+    "listing_requests": 0,
+    "scan_requests": 3980,
+    "detail_requests": 0,
+    "member_detail_requests": 0,
     "browser_enrichment_requests_all_products": 3980,
     "sampled_enrichment_requests": 346,
-    "listing_hours": 0.05,
-    "detail_hours": 1.12,
-    "enrichment_hours_all_products": 10.9,
-    "total_hours_exhaustive_enrichment": 12.07,
+    "listing_hours": 0.0,
+    "scan_hours": 1.12,
+    "detail_hours": 0.0,
+    "enrichment_hours_all_products": 10.42,
+    "total_hours_exhaustive_enrichment": 11.54,
     "total_hours_exhaustive_range": [
-      8.45,
-      15.69
+      8.08,
+      15.0
     ],
-    "assumed_cost_usd_exhaustive": 1.21,
-    "sampled_enrichment_hours": 0.95,
-    "total_hours_sampled_enrichment": 2.12,
+    "assumed_cost_usd_exhaustive": 1.15,
+    "sampled_enrichment_hours": 0.91,
+    "total_hours_sampled_enrichment": 2.02,
     "total_hours_sampled_range": [
-      1.48,
-      2.75
+      1.42,
+      2.63
     ],
-    "assumed_cost_usd_sampled": 0.21
+    "assumed_cost_usd_sampled": 0.2
+  },
+  "actual": {
+    "discovery_attempts": 3,
+    "scan_attempts": 3980,
+    "member_detail_attempts": 0,
+    "listing_attempts": 0,
+    "enrichment_attempts": 8,
+    "total_attempts": 3991
   },
   "notes": [
     "Detail and enrichment timings are scaled from this run's measured sample.",
     "The exhaustive total assumes enrichment for every product and is an upper bound.",
     "The sampled total uses the default enrichment sample (2 per category) and is the expected default run.",
-    "Sitemap count is a scale reference; active SKU count may differ."
+    "Sitemap count is a scale reference; active SKU count may differ.",
+    "actual counts come from request_attempts for this run and reconcile with the report's http block."
   ]
 }
