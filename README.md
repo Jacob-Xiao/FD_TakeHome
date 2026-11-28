@@ -184,9 +184,9 @@ headers, cookies, query strings, full HTML, or keys.
   (`OPENAI_API_KEY`, official `api.openai.com/v1`) and DeepSeek fallback
   `deepseek-flash` (`DEEPSEEK_API_KEY`, official `api.deepseek.com`), both with
   JSON mode and `thinking` disabled for DeepSeek. Model names, endpoints, and
-  environment-variable names are configurable. Official DeepSeek accounts may
-  expose `deepseek-chat` / `deepseek-reasoner` rather than `deepseek-flash`; set
-  `model` to an ID enabled for your account and run `llm-check` before a full run.
+  environment-variable names are configurable. DeepSeek's current official docs
+  list `deepseek-flash` as the model name; verify the model is enabled for your
+  account and run `llm-check` before a full run.
 - **Local validation**: the model returns only `{"selections":["c1"]}` (or an
   empty list to abstain). Unknown IDs, extra fields, cross-SKU selections,
   conflicting product/variant values, outer-case quantities, dimensions,

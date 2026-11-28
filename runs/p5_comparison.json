@@ -373,6 +373,7 @@
     "Models: openai/gpt-oss-120b and deepseek-flash; thinking.type=disabled; max_output_tokens=800 for the live gateway run (default official config uses 200).",
     "The default config remains official OpenAI/DeepSeek endpoints, llm.enabled=false, no keys required.",
     "Rules-only baseline and LLM-on run use the same two categories, same request bounds, same validation and export path; both made 108 site request attempts.",
-    "The final rerun's OpenAI attempt was disabled on HTTP 400; all three adopted tasks were completed by deepseek-flash."
+    "The final rerun's OpenAI attempt was disabled on HTTP 400; all three adopted tasks were completed by deepseek-flash.",
+    "The committed runs/p5_llm_on/safco.db retains both the first P5 run (20261128T044342Z-56745d) and the final run (20261128T050225Z-564945); both runs' logs/manifests are committed, while the exported CSV/report/site_plan are the final run."
   ]
 }
