@@ -22,12 +22,12 @@ degradation → checkpoint/resume). No LLM is required for the default flow.
 ## 1. Architecture overview
 
 ```
-                 ┌────────────────────────────────────────────────────────────┐
-                 │                     Orchestrator                           │
+                 ┌─────────────────────────────────────────────────────────────┐
+                 │                     Orchestrator                            │
                  │  run_id · config snapshot · deadline · reducer · checkpoint │
-                 └───────┬───────────────┬───────────────────┬────────────────┘
+                 └───────┬───────────────┬───────────────────┬─────────────────┘
                          │               │                   │
-             ┌───────────▼──────┐  ┌─────▼─────────┐  ┌──────▼────────────┐
+             ┌───────────▼──────┐  ┌─────▼─────────┐  ┌──────▼─────────────┐
              │   Navigator      │  │  Classifier   │  │  Retry / Recovery  │
              │ sitemap discovery│  │ listing/detail│  │ retry, 429 defer,  │
              │ Playwright PLP   │  │ blocked/chall.│  │ circuit, D0–D3,    │
@@ -36,7 +36,7 @@ degradation → checkpoint/resume). No LLM is required for the default flow.
                          │ ProductRef    │                   │
                  ┌───────▼───────────────▼───────────────────▼──────────────┐
                  │                     Extractor                            │
-                 │  JSON-LD ProductGroup/Product → HTML fallback → browser   │
+                 │  JSON-LD ProductGroup/Product → HTML fallback → browser  │
                  │  enrichment (bounds: sample per category)                │
                  └───────────────────────────┬──────────────────────────────┘
                                              │ RawProduct
@@ -46,14 +46,14 @@ degradation → checkpoint/resume). No LLM is required for the default flow.
                                   │ Decimal price, SKU  │
                                   └──────────┬──────────┘
                                              │ Product + Variant
-                     ┌───────────────────────▼───────────────────────────┐
-                     │                   SQLite Storage                   │
+                     ┌───────────────────────▼─────────────────────────────┐
+                     │                   SQLite Storage                    │
                      │ business rows + run snapshots + progress/checkpoint │
-                     └───────────────┬───────────────────┬───────────────┘
+                     └───────────────┬───────────────────┬─────────────────┘
                                      │                   │
-                          ┌──────────▼────────┐  ┌───────▼──────────────┐
+                          ┌──────────▼─────────┐  ┌───────▼───────────────┐
                           │  CSV / JSON export │  │ manifest + run report │
-                          └───────────────────┘  └───────────────────────┘
+                          └────────────────────┘  └───────────────────────┘
 ```
 
 ### Site evidence that shaped the design (P0, 2026‑11‑28)
