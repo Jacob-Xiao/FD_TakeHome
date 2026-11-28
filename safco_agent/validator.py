@@ -6,13 +6,12 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from urllib.parse import urljoin
 
-from .extract import REQUIRED_FIELDS
+from .extract import FIELD_CONTRACT
 from .models import (
     AlternativeEntry,
     CategoryRef,
     FieldObservation,
     FieldStatus,
-    ItemStatus,
     ProductData,
     ProductRef,
     RawProduct,
@@ -132,11 +131,17 @@ def validate_product(raw: RawProduct, category: CategoryRef, now: datetime | Non
         )
 
     group_sku = normalize_space(str(raw.group_sku or "")) or (variants[0].variant_sku if variants else None)
-    pack_size = (
-        raw.pack_size
-        or next((v.pack_size for v in variants if v.pack_size), None)
-        or parse_pack_size(name, raw.description, *[v.name for v in variants if v.name])
-    )
+    variant_pack_values = [v.pack_size for v in variants]
+    known_packs = {value for value in variant_pack_values if value}
+    if raw.pack_size:
+        pack_size = raw.pack_size
+    elif variants and all(variant_pack_values) and len(known_packs) == 1:
+        # Group aggregation requires every variant pack to be known and equal
+        # (FR-08); a single known variant must never stand in for the group,
+        # and differing packs must never be collapsed into one value.
+        pack_size = next(iter(known_packs))
+    else:
+        pack_size = parse_pack_size(name, raw.description)
 
     fields = dict(raw.fields)
     fields["product_name"] = _observation(FieldStatus.OBSERVED, raw.sources.get("name") or "jsonld")
@@ -176,9 +181,12 @@ def validate_product(raw: RawProduct, category: CategoryRef, now: datetime | Non
     fields["alternatives"] = fields.get("alternatives") or _observation(
         FieldStatus.OBSERVED if alternatives else FieldStatus.NOT_PRESENT, "html"
     )
-    for field in REQUIRED_FIELDS:
+    for field in FIELD_CONTRACT:
         if field not in fields:
             fields[field] = _observation(FieldStatus.NOT_ATTEMPTED, None, "not_produced")
+    # The exported field-state map is exactly the external contract: no
+    # internal-only keys (e.g. ``name``) and no engine-only extras.
+    fields = {field: fields[field] for field in FIELD_CONTRACT}
 
     sources = {"product_url": "html"}
     for field, observation in fields.items():

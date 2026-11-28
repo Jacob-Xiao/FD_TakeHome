@@ -13,7 +13,6 @@ import hashlib
 import json
 import os
 import sqlite3
-import tempfile
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -21,16 +20,12 @@ from typing import Any, Iterable
 
 from .logschema import normalize_event_kind, validate_outcome, validate_phase
 from .models import (
-    AlternativeEntry,
     CategoryRef,
     CategoryStatus,
-    FieldObservation,
     ItemStatus,
     ProductData,
-    SpecEntry,
-    VariantData,
 )
-from .util import compact_json, iso, parse_iso, product_id_for
+from .util import compact_json, iso
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -240,6 +235,14 @@ CREATE TABLE IF NOT EXISTS checkpoint_meta (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (run_id, key)
 );
+-- Per-run report snapshot (ADR-0010 / AC-04): re-export must never read the
+-- shared output directory's current run_report.json, which another run may
+-- have overwritten.
+CREATE TABLE IF NOT EXISTS run_reports (
+    run_id TEXT PRIMARY KEY,
+    report_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_run_items_status ON run_items(run_id, status);
 CREATE INDEX IF NOT EXISTS idx_attempts_run ON request_attempts(run_id, phase);
 """
@@ -316,6 +319,21 @@ class Storage:
     def get_run(self, run_id: str) -> dict | None:
         row = self.conn.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
         return dict(row) if row else None
+
+    def save_report(self, run_id: str, report: dict, now: datetime) -> None:
+        self.conn.execute(
+            """INSERT INTO run_reports (run_id, report_json, updated_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT(run_id) DO UPDATE SET
+                 report_json=excluded.report_json, updated_at=excluded.updated_at""",
+            (run_id, compact_json(report), iso(now)),
+        )
+
+    def get_report(self, run_id: str) -> dict | None:
+        row = self.conn.execute(
+            "SELECT report_json FROM run_reports WHERE run_id=?", (run_id,)
+        ).fetchone()
+        return _json_load(row["report_json"], None) if row else None
 
     def find_latest_run(self) -> dict | None:
         row = self.conn.execute("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1").fetchone()

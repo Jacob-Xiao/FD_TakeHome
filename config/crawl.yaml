@@ -2,6 +2,8 @@ run:
   output_dir: data/output
   db_path: data/safco.db
   run_budget_seconds: 5400
+  # Maximum first-page listing slots per target category: the parent page is
+  # slot 1 and subcategory first pages are slots 2, 3, ... (never pagination).
   max_pages_per_category: 20
   max_items_per_category: 250
   request_timeout_seconds: 30
@@ -38,11 +40,22 @@ degradation:
 enrichment:
   enabled: true
   recommendations: true
+  # sample: bounded per-category sample (fast/full-site runs).
+  # full: attempt every compliant unique PDP (formal delivery run; --enrich-all).
+  mode: sample
   sample_per_category: 2
   page_wait_ms: 2000
   scroll_steps: 6
   scroll_step_px: 1200
   scroll_wait_ms: 700
+
+# Compliant complete-category coverage via the products sitemap. When enabled
+# (or `crawl --reverse-scan`), every product URL from products.xml is fetched
+# once and attributed to the target categories by its own PDP category path,
+# reaching the full category catalog without any pagination request.
+reverse_scan:
+  enabled: false
+  sitemap_hint: products.xml
 
 strategy: auto
 respect_robots: true

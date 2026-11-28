@@ -18,3 +18,9 @@ runs/20261128T055652Z-52e3f8/
 runs/20261128T060012Z-98d23c/
 runs/logs/
 runs/_launch_full_crawl.py
+# Superseded or incomplete reverse-scan experiments; the delivered evidence is
+# runs/20261128T120928Z-a03b77/ (outputs in data/output/, log tracked).
+runs/20261128T104458Z-a53fc6/
+runs/20261128T154736Z-47d3c9/
+runs/reverse_full/
+data/output/manifest_20261128T104458Z-a53fc6_*.json
