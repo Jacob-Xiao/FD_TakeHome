@@ -1,0 +1,36 @@
+# Build-context hygiene (FR-35 / NFR-13, ADR-0026).
+# Keep: safco_agent/, config/, pyproject.toml, README.md.
+# Docker matches patterns relative to the context root, so recursive hazards
+# are excluded with explicit **/ patterns as well as the root-level form.
+.git
+.gitignore
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.env
+.venv
+venv
+__pycache__/
+**/__pycache__/
+*.py[cod]
+**/*.py[cod]
+*.egg-info/
+**/*.egg-info/
+.pytest_cache/
+**/.pytest_cache/
+.ruff_cache/
+**/.ruff_cache/
+.mypy_cache/
+**/.mypy_cache/
+htmlcov/
+**/htmlcov/
+.ax-code/
+ax-code.json
+ax-code.json.lock.guard
+data/
+runs/
+tests/
+*.tmp
+**/*.tmp
+*.pdf
