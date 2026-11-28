@@ -1,0 +1,32 @@
+# Live crawl evidence
+
+This directory contains the current, reviewable crawl evidence. Old v1.5
+experiments, failed/duplicate LLM attempts, the old launcher and tool-local
+state were removed from git during the v1.10 cleanup; they may remain locally
+but are ignored.
+
+| Evidence | Run ID | Status | Products | Variants | Notes |
+| --- | --- | --- | ---: | ---: | --- |
+| `run5_full_enrichment_llm/` | `20261128T060120Z-8794f3` | partial (`pagination_disallowed`) | 89 | 553 | Official endpoints; enrichment + LLM on; compliant coverage 1.0 |
+| `p5_rules/` | `20261128T044033Z-6cc3a5` | partial (`pagination_disallowed`) | 89 | 553 | Rules-only P5 baseline; `unit_pack` 71/89 |
+| `p5_llm_on/` | `20261128T050225Z-564945` | partial (`pagination_disallowed`) | 89 | 553 | P5 gateway LLM run; `unit_pack` 74/89, +3 products / +21 variants |
+
+`p5_comparison.json` is the machine-readable rules-vs-LLM comparison
+(0 overwrites, 0 mis-fills, 0 cross-SKU; SQLite/CSV match; both 108 site
+`request_attempts`).
+
+Per run directory:
+- `output/` — `products.csv`, `variants.csv`, `product_categories.csv`,
+  `run_report.json`, `site_plan.json`, `manifest_<run_id>_<ckpt>.json`
+- `logs/crawl.log` — captured stdout/stderr (auxiliary, non-authoritative)
+- `safco.db` — that run's SQLite database
+
+For run5, the authoritative app log and manifest are kept under
+`runs/20261128T060120Z-8794f3/`; `run5_full_enrichment_llm/logs/crawl.log`
+contains only the launcher echo/exit code. The run5 report shows OpenAI
+returned HTTP 429 (`insufficient_quota`) and policy fell back to DeepSeek,
+which completed the 3 packaging adoptions (+3 product fields, +21 variant
+fields). The 64KB app log is the authoritative record.
+
+The default `data/output/` sample remains the older rules-only v1.7 run; the
+P5 and v1.10 evidence above is separate and linked from the main README/ADR.
